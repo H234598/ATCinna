@@ -590,18 +590,38 @@ for applet_history_entry_action in 'const markShown = new PopupMenu.PopupMenuIte
         exit 1
     fi
 done
-for applet_label in "Alles auswählen" "Auswahl umkehren" "Tabelle zurücksetzen" "Alle markierten Audios abspielen" "Markierte Audios speichern" "Film abspielen" "Film speichern" "Filminformation anzeigen" "Thema in die Zwischenablage kopieren" "Titel in die Zwischenablage kopieren" "Blacklist-Eintrag für den Film erstellen" "Thema direkt in die Blacklist einfügen" "Filme als gesehen markieren" "Filme als ungesehen markieren" "Neue Bookmarks anlegen" "Bookmarks löschen"; do
+for applet_label in "Alles auswählen" "Auswahl umkehren" "Tabelle zurücksetzen" "Alle markierten Audios abspielen" "Markierte Audios speichern" "Film abspielen" "Film speichern" "Filminformation anzeigen" "Thema in die Zwischenablage kopieren" "Audio-URL kopieren" "Titel in die Zwischenablage kopieren" "Blacklist-Eintrag für den Film erstellen" "Thema direkt in die Blacklist einfügen" "Filme als gesehen markieren" "Filme als ungesehen markieren" "Neue Bookmarks anlegen" "Bookmarks löschen"; do
     if ! rg -q -F "${applet_label}" "$APPLET_JS"; then
         echo "ERROR: installed applet label is missing: ${applet_label}"
         exit 1
     fi
 done
-for applet_result_action in 'const playMovie = new PopupMenu.PopupMenuItem("Film abspielen");' 'const saveMovie = new PopupMenu.PopupMenuItem("Film speichern");' 'const showInfoMovie = new PopupMenu.PopupMenuItem("Filminformation anzeigen");' 'const copyTopic = new PopupMenu.PopupMenuItem("Thema in die Zwischenablage kopieren");' 'const copyTitle = new PopupMenu.PopupMenuItem("Titel in die Zwischenablage kopieren");' 'const blacklistMovie = new PopupMenu.PopupMenuItem("Blacklist-Eintrag für den Film erstellen");' 'const blacklistTopic = new PopupMenu.PopupMenuItem("Thema direkt in die Blacklist einfügen");'; do
+for applet_result_action in 'const playMovie = new PopupMenu.PopupMenuItem("Film abspielen");' 'const saveMovie = new PopupMenu.PopupMenuItem("Film speichern");' 'const showInfoMovie = new PopupMenu.PopupMenuItem("Filminformation anzeigen");' 'const copyTopic = new PopupMenu.PopupMenuItem("Thema in die Zwischenablage kopieren");' 'const copyAudioUrl = new PopupMenu.PopupMenuItem("Audio-URL kopieren");' 'const copyTitle = new PopupMenu.PopupMenuItem("Titel in die Zwischenablage kopieren");' 'const blacklistMovie = new PopupMenu.PopupMenuItem("Blacklist-Eintrag für den Film erstellen");' 'const blacklistTopic = new PopupMenu.PopupMenuItem("Thema direkt in die Blacklist einfügen");'; do
     if ! rg -q -F "${applet_result_action}" "$APPLET_JS"; then
         echo "ERROR: installed applet result top-level action is missing: ${applet_result_action}"
         exit 1
     fi
 done
+if ! rg -q -F 'copyAudioUrl.connect("activate", () => this._runResultCopyAudioUrlFirstSelected());' "$APPLET_JS"; then
+    echo "ERROR: installed applet top-level copy audio-url action is not wired"
+    exit 1
+fi
+if ! rg -q -F 'this._resultActionCopyAudioUrlFirstSelected = copyAudioUrl;' "$APPLET_JS"; then
+    echo "ERROR: installed applet top-level copy audio-url action field is missing"
+    exit 1
+fi
+if ! rg -q -F 'if (this._resultActionCopyAudioUrlFirstSelected) {' "$APPLET_JS"; then
+    echo "ERROR: installed applet top-level copy audio-url action is not wired through selection state"
+    exit 1
+fi
+if ! rg -q -F '_runResultCopyAudioUrlFirstSelected()' "$APPLET_JS"; then
+    echo "ERROR: installed applet top-level result audio-url copy handler is missing"
+    exit 1
+fi
+if ! rg -q -F 'this._copyToClipboard(selectedItems[0].url, "Audio-URL kopieren");' "$APPLET_JS"; then
+    echo "ERROR: installed applet top-level result audio-url copy handler is not using selectedItems[0].url"
+    exit 1
+fi
 python3 - "$APPLET_JS" <<'PY' || exit 1
 import re
 import sys

@@ -1,4 +1,10 @@
 # Changelog
+## 0.3.97
+
+- Top-Level-Trefferaktion **Audio-URL kopieren** für den ersten markierten Treffer ergänzt: `check.sh` und `validate-installed.sh` prüfen jetzt das Top-Level-Item, `copyAudioUrl`-Wiring auf `_runResultCopyAudioUrlFirstSelected`, die Feldbindung `this._resultActionCopyAudioUrlFirstSelected` sowie das Sensitivity-Muster mit `hasSelection`.
+- `_runResultCopyAudioUrlFirstSelected()` wird in beiden Checks auf das erste markierte Trefferobjekt (`selectedItems[0]`) gemappt und kopiert die URL mit `this._copyToClipboard(selectedItems[0].url, "Audio-URL kopieren")`.
+- `VERSION`, `metadata.json`, `README.md` und der Umsetzungsplan wurden auf `0.3.97` angehoben.
+
 ## 0.3.96
 
 - Kontext-Blacklist-Aktionen werden jetzt wie bei ATPlayer in einem sichtbaren Untermenü **Blacklist** gebündelt, ohne Handler oder Payloads zu ändern.

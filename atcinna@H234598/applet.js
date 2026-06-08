@@ -67,6 +67,7 @@ class ATCinnaApplet extends Applet.TextIconApplet {
         this._resultActionPlayFirstSelected = null;
         this._resultActionSaveFirstSelected = null;
         this._resultActionShowInfoFirstSelected = null;
+        this._resultActionCopyAudioUrlFirstSelected = null;
         this._resultActionCopyTopicFirstSelected = null;
         this._resultActionCopyTitleFirstSelected = null;
         this._resultActionBlacklistFilmFirstSelected = null;
@@ -1776,6 +1777,10 @@ class ATCinnaApplet extends Applet.TextIconApplet {
         showInfoMovie.connect("activate", () => this._runResultShowInfoFirstSelected());
         this._resultsSection.addMenuItem(showInfoMovie);
 
+        const copyAudioUrl = new PopupMenu.PopupMenuItem("Audio-URL kopieren");
+        copyAudioUrl.connect("activate", () => this._runResultCopyAudioUrlFirstSelected());
+        this._resultsSection.addMenuItem(copyAudioUrl);
+
         const copyTopic = new PopupMenu.PopupMenuItem("Thema in die Zwischenablage kopieren");
         copyTopic.connect("activate", () => this._runResultCopyTopicFirstSelected());
         this._resultsSection.addMenuItem(copyTopic);
@@ -1816,6 +1821,7 @@ class ATCinnaApplet extends Applet.TextIconApplet {
         this._resultActionPlayFirstSelected = playMovie;
         this._resultActionSaveFirstSelected = saveMovie;
         this._resultActionShowInfoFirstSelected = showInfoMovie;
+        this._resultActionCopyAudioUrlFirstSelected = copyAudioUrl;
         this._resultActionCopyTopicFirstSelected = copyTopic;
         this._resultActionCopyTitleFirstSelected = copyTitle;
         this._resultActionBlacklistFilmFirstSelected = blacklistMovie;
@@ -1931,6 +1937,15 @@ class ATCinnaApplet extends Applet.TextIconApplet {
             return;
         }
         this._copyToClipboard(selectedItems[0].topic, "Thema in die Zwischenablage kopieren");
+    }
+
+    _runResultCopyAudioUrlFirstSelected() {
+        const selectedItems = this._getSelectedResultItems();
+        if (!selectedItems.length) {
+            this._setStatus("Audio-URL kopieren: keine Auswahl");
+            return;
+        }
+        this._copyToClipboard(selectedItems[0].url, "Audio-URL kopieren");
     }
 
     _runResultCopyTitleFirstSelected() {
@@ -2113,6 +2128,9 @@ class ATCinnaApplet extends Applet.TextIconApplet {
         }
         if (this._resultActionShowInfoFirstSelected) {
             this._resultActionShowInfoFirstSelected.setSensitive(hasSelection);
+        }
+        if (this._resultActionCopyAudioUrlFirstSelected) {
+            this._resultActionCopyAudioUrlFirstSelected.setSensitive(hasSelection);
         }
         if (this._resultActionCopyTopicFirstSelected) {
             this._resultActionCopyTopicFirstSelected.setSensitive(hasSelection);
