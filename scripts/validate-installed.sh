@@ -602,6 +602,97 @@ for applet_result_action in 'const playMovie = new PopupMenu.PopupMenuItem("Film
         exit 1
     fi
 done
+python3 - "$APPLET_JS" <<'PY' || exit 1
+import re
+import sys
+from pathlib import Path
+
+source = Path(sys.argv[1]).read_text(encoding="utf-8")
+
+function_match = re.search(
+    r'_addBlacklistActions\(menu,\s*item\)\s*\{([\s\S]*?)\n\s*_addCopyFieldAction\(',
+    source,
+)
+if not function_match:
+    print("ERROR: installed applet missing _addBlacklistActions(menu, item) implementation")
+    raise SystemExit(1)
+
+function_body = function_match.group(1)
+
+submenu_match = re.search(
+    r'const (\w+)\s*=\s*new\s+PopupMenu\.PopupSubMenuMenuItem\("Blacklist"\);',
+    function_body,
+)
+if not submenu_match:
+    print("ERROR: installed applet missing Blacklist submenu declaration")
+    raise SystemExit(1)
+blacklist_menu_var = submenu_match.group(1)
+
+if not re.search(rf'menu\.addMenuItem\(\s*{re.escape(blacklist_menu_var)}\s*\)', function_body):
+    print("ERROR: installed applet should add Blacklist submenu to menu")
+    raise SystemExit(1)
+
+item_checks = {
+    "addFull": "Blacklist-Eintrag für das Audio erstellen",
+    "addSenderGenre": "Sender und Genre direkt in die Blacklist einfügen",
+    "addSenderTopic": "Sender und Thema direkt in die Blacklist einfügen",
+    "addTopic": "Thema direkt in die Blacklist einfügen",
+    "addTitle": "Titel direkt in die Blacklist einfügen",
+    "addThemeTitle": "Thema oder Titel direkt in die Blacklist einfügen",
+}
+field_contracts = {
+    "addFull": ["sender", "genre", "topic", "title"],
+    "addSenderGenre": ["sender", "genre", "topic"],
+    "addSenderTopic": ["sender", "topic"],
+    "addTopic": ["topic"],
+    "addTitle": ["title"],
+    "addThemeTitle": ["themeTitle"],
+}
+
+for handler_name, label in item_checks.items():
+    declaration = re.search(
+        rf'const\s+{re.escape(handler_name)}\s*=\s*new\s+PopupMenu\.PopupMenuItem\("{re.escape(label)}"\);',
+        function_body,
+    )
+    if not declaration:
+        print(f"ERROR: installed applet missing Blacklist submenu item {label}")
+        raise SystemExit(1)
+
+    section_start = declaration.start()
+    next_decl_match = re.search(
+        r'const\s+\w+\s*=\s*new\s+PopupMenu\.PopupMenuItem\(',
+        function_body[section_start + len(declaration.group(0)):],
+    )
+    section_end = len(function_body)
+    if next_decl_match:
+        section_end = section_start + len(declaration.group(0)) + next_decl_match.start()
+    handler_section = function_body[section_start:section_end]
+
+    if not re.search(
+        rf'{re.escape(blacklist_menu_var)}\.menu\.addMenuItem\(\s*{re.escape(handler_name)}\s*\)',
+        handler_section,
+    ):
+        print(f"ERROR: installed applet missing Blacklist submenu addMenuItem for {handler_name}")
+        raise SystemExit(1)
+    if re.search(rf'(?<!\.)menu\.addMenuItem\(\s*{re.escape(handler_name)}\s*\)', handler_section):
+        print(f"ERROR: installed applet must not add {handler_name} flat to main menu")
+        raise SystemExit(1)
+    if not re.search(rf'{re.escape(handler_name)}\.connect\("activate"', handler_section):
+        print(f"ERROR: installed applet missing Blacklist _runBlacklistAdd wiring for {handler_name}")
+        raise SystemExit(1)
+
+    action_match = re.search(r'_runBlacklistAdd\(item,\s*\{([\s\S]*?)\}\)', handler_section)
+    if not action_match:
+        print(f"ERROR: installed applet missing _runBlacklistAdd call for {handler_name}")
+        raise SystemExit(1)
+    action_body = action_match.group(1)
+    for field in field_contracts[handler_name]:
+        field_escaped = re.escape(field)
+        field_pattern = r'(?:\b%s\s*:\s*|(?:^|[\s\n,])%s(?=\s*(?:,|\n|})))' % (field_escaped, field_escaped)
+        if not re.search(field_pattern, action_body):
+            print(f"ERROR: installed applet missing field {field} for {handler_name}")
+            raise SystemExit(1)
+PY
 for applet_label in "Download starten" "Downloads aktualisieren" "Downloads starten" "Audio (URL) abspielen" "Audioinformation anzeigen" "Download ändern" "Download (URL) kopieren" "Downloads vorziehen" "Downloads zurückstellen" "Downloads stoppen" "Downloads aus Liste entfernen" "Erledigte entfernen"; do
     if ! rg -q -F "${applet_label}" "$APPLET_JS"; then
         echo "ERROR: installed applet label is missing: ${applet_label}"

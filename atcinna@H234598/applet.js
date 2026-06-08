@@ -3866,6 +3866,8 @@ class ATCinnaApplet extends Applet.TextIconApplet {
     }
 
     _addBlacklistActions(menu, item) {
+        const blacklistMenu = new PopupMenu.PopupSubMenuMenuItem("Blacklist");
+
         const addFull = new PopupMenu.PopupMenuItem("Blacklist-Eintrag für das Audio erstellen");
         addFull.connect("activate", () => this._runBlacklistAdd(item, {
             sender: item.sender || "",
@@ -3873,7 +3875,7 @@ class ATCinnaApplet extends Applet.TextIconApplet {
             topic: item.topic || "",
             title: item.title || ""
         }));
-        menu.addMenuItem(addFull);
+        blacklistMenu.menu.addMenuItem(addFull);
 
         const addSenderGenre = new PopupMenu.PopupMenuItem("Sender und Genre direkt in die Blacklist einfügen");
         addSenderGenre.connect("activate", () => this._runBlacklistAdd(item, {
@@ -3881,26 +3883,26 @@ class ATCinnaApplet extends Applet.TextIconApplet {
             genre: item.genre || "",
             topic: item.topic || ""
         }));
-        menu.addMenuItem(addSenderGenre);
+        blacklistMenu.menu.addMenuItem(addSenderGenre);
 
         const addSenderTopic = new PopupMenu.PopupMenuItem("Sender und Thema direkt in die Blacklist einfügen");
         addSenderTopic.connect("activate", () => this._runBlacklistAdd(item, {
             sender: item.sender || "",
             topic: item.topic || ""
         }));
-        menu.addMenuItem(addSenderTopic);
+        blacklistMenu.menu.addMenuItem(addSenderTopic);
 
         const addTopic = new PopupMenu.PopupMenuItem("Thema direkt in die Blacklist einfügen");
         addTopic.connect("activate", () => this._runBlacklistAdd(item, {
             topic: item.topic || ""
         }));
-        menu.addMenuItem(addTopic);
+        blacklistMenu.menu.addMenuItem(addTopic);
 
         const addTitle = new PopupMenu.PopupMenuItem("Titel direkt in die Blacklist einfügen");
         addTitle.connect("activate", () => this._runBlacklistAdd(item, {
             title: item.title || ""
         }));
-        menu.addMenuItem(addTitle);
+        blacklistMenu.menu.addMenuItem(addTitle);
 
         const addThemeTitle = new PopupMenu.PopupMenuItem("Thema oder Titel direkt in die Blacklist einfügen");
         addThemeTitle.connect("activate", () => {
@@ -3909,7 +3911,9 @@ class ATCinnaApplet extends Applet.TextIconApplet {
                 themeTitle
             });
         });
-        menu.addMenuItem(addThemeTitle);
+        blacklistMenu.menu.addMenuItem(addThemeTitle);
+
+        menu.addMenuItem(blacklistMenu);
     }
 
     _addCopyFieldAction(menu, label, value) {

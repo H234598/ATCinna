@@ -12,7 +12,7 @@
 
 ## Current Baseline
 
-- `VERSION` is `0.3.95`.
+- `VERSION` is `0.3.96`.
 - `atcinna@H234598/applet.js` provides the Cinnamon applet shell, popup search input, filter summary, refresh action, result rendering, history/bookmark sections, and play/open/download handoff.
 - `atcinna@H234598/scripts/atcinna-catalog` provides `refresh`, filtered `search`, Blacklist search modes including `blacklist-count`, direct `download`, `download-*` queue actions including targeted `download-run --url`, `download-update`, `history-*`, and `bookmark-*`.
 - `atcinna@H234598/scripts/atcinna-search-dialog`, `atcinna@H234598/scripts/atcinna-queue-edit-dialog`, `atcinna@H234598/scripts/atcinna-blacklist-dialog`, and `atcinna@H234598/scripts/atcinna-filter-profiles-dialog` provide optional external GTK dialogs used by popup actions; the primary in-popup search remains active when GTK is unavailable.
@@ -160,6 +160,11 @@
   - Ensure queue entry context menus call `_addWebsiteAction(row.menu, item)` with the same helper call style as Treffer-, Verlauf-, und Bookmark-Einträge.
   - Keep `_addWebsiteAction` and `_xdgOpen` implementation unchanged and do not touch helper, settings, dialog, or backend logic.
   - Update `scripts/check.sh`, `scripts/validate-installed.sh`, `VERSION`, `atcinna@H234598/metadata.json`, `README.md`, and `CHANGELOG.md` to `0.3.95`.
+
+- [x] **Task 96: Enforce Blacklist context submenu contract (0.3.96)**
+  - Ensure `_addBlacklistActions(menu, item)` creates a visible submenu `PopupSubMenuMenuItem("Blacklist")`, adds the six blacklist items (`addFull`, `addSenderGenre`, `addSenderTopic`, `addTopic`, `addTitle`, `addThemeTitle`) to that submenu, and adds the submenu via `menu.addMenuItem(blacklistMenu)`.
+  - Forbid flat menu wiring of the six items directly on the passed `menu` (no `menu.addMenuItem(addFull/addSenderGenre/addSenderTopic/addTopic/addTitle/addThemeTitle)`).
+  - Update `scripts/check.sh`, `scripts/validate-installed.sh`, `VERSION`, `atcinna@H234598/metadata.json`, `README.md`, and `CHANGELOG.md` to `0.3.96`.
 
 ### Task 51: Optional SQLite Catalog Cache (0.3.51)
 

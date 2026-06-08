@@ -1,4 +1,10 @@
 # Changelog
+## 0.3.96
+
+- Kontext-Blacklist-Aktionen werden jetzt wie bei ATPlayer in einem sichtbaren Untermenü **Blacklist** gebündelt, ohne Handler oder Payloads zu ändern.
+- `scripts/check.sh` und `scripts/validate-installed.sh` prüfen jetzt den Blacklist-Submenüvertrag in `_addBlacklistActions(menu, item)`: sichtbares `Blacklist`-Submenü, die sechs definierten Submenü-Blacklist-Items, `menu.addMenuItem(blacklistMenu)` sowie Verbot flacher `menu.addMenuItem(...)`-Einträge für diese Items.
+- `VERSION`, `metadata.json`, `README.md` und der Umsetzungsplan wurden auf `0.3.96` angehoben.
+
 ## 0.3.95
 
 - Queue-Eintragskontexte ergänzen jetzt die Website-Aktion über die bestehende `_addWebsiteAction(row.menu, item)`-Einbindung, wie in Treffer-, Verlauf- und Bookmark-Kontexten.

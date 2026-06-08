@@ -32,7 +32,7 @@ GNOME/Cinnamon-UI-Elemente plus einen kleinen Python-Helper.
 - Trefferliste mit ATPlayer-naher sichtbarer Auswahl: Treffer auswählen, Auswahl umkehren/zurücksetzen, alle markierten Audios abspielen, markierte Audios speichern (in die Download-Warteschlange legen), Filme als gesehen/ungesehen markieren, neue Bookmarks anlegen und Bookmarks löschen.
 - Treffer-Untermenüs enthalten zusätzlich die Kontextaktion **Tabelle zurücksetzen**.
 - Top-Level trefferbezogene ATPlayer-nähere Aktionen ergänzt: **Film abspielen**, **Film speichern**, **Filminformation anzeigen**, **Thema in die Zwischenablage kopieren**, **Titel in die Zwischenablage kopieren**, **Blacklist-Eintrag für den Film erstellen** und **Thema direkt in die Blacklist einfügen**.
-- Die beiden neuen Top-Level-Blacklist-Aktionen verarbeiten den ersten markierten sichtbaren Treffer, melden **keine Auswahl** sowie **kein Thema** klar und verwenden weiterhin `blacklist-add` ohne Backend- oder Untermenüänderung.
+- Die beiden Top-Level-Blacklist-Aktionen verarbeiten den ersten markierten sichtbaren Treffer, melden **keine Auswahl** sowie **kein Thema** klar und verwenden weiterhin `blacklist-add` ohne Backendänderung.
 - Beim Abspielen eines Eintrags wird er zusätzlich im Verlauf gespeichert; Kontextmenüs können Einträge über **Filme als gesehen markieren** direkt als gesehen markieren oder über **Filme als ungesehen markieren** wieder aus dem Verlauf entfernen.
 - Website-Aktion (falls vorhanden).
 - Im Audioinformations-Block sind nicht-klickbare Zeilen über ein Untermenü **Kopieren** direkt in die Zwischenablage übernehmbar; URL und Website bleiben direkt anklickbar.
@@ -52,6 +52,7 @@ GNOME/Cinnamon-UI-Elemente plus einen kleinen Python-Helper.
 - Warteschlange im Applet kann per Untermenü pro Eintrag bearbeitet werden: Download starten, Download ändern, Download stoppen, Audio (URL) abspielen, Download (URL) kopieren, Webseite, Audioinformation anzeigen, **Gespeicherte Audios** (mit **Gespeichertes Audio (Datei) abspielen**, **Gespeichertes Audio (Datei) löschen**, **Zielordner öffnen**), **Downloads** (mit **Downloads aus Liste entfernen**, **Downloads vorziehen**, **Downloads zurückstellen**) und **Tabelle zurücksetzen**.
 - Kontextmenüs in Treffer-, Verlauf-, Bookmark- und Warteschlange-Einträgen zeigen jetzt zusätzliche Metadatenaktion:
   "Audioinformation anzeigen", plus Kopieraktionen für Audio-URL, Titel, Genre und Thema.
+- Kontext-Blacklist-Aktionen sind in Treffer-, Verlauf-, Bookmark- und Warteschlange-Einträgen unter dem sichtbaren Untermenü **Blacklist** gebündelt.
 - Kontextmenüs in Treffer-, Verlauf-, Bookmark- und Warteschlange-Einträgen besitzen zusätzlich das Untermenü **Filter** mit filtern- und kombinierten Filteraktionen im ATPlayer-Stil:
   Sender, Genre, Thema, Titel, Thema oder Titel, Irgendwo, Sender+Thema sowie Sender+Titel.
 - Kontextmenüs in Treffer-, Verlauf-, Bookmark- und Warteschlange-Einträgen bieten ATPlayer-ähnliche Blacklist-Aktionen für Audio, Sender/Genre/Thema, Sender/Thema, Thema, Titel sowie das neue `theme_title`-Konstrukt „Thema oder Titel“.
@@ -77,7 +78,7 @@ GNOME/Cinnamon-UI-Elemente plus einen kleinen Python-Helper.
   - mit alternativer Basis: `./scripts/install-local.sh --target-dir <pfad>`
   - im Dry-Run: `./scripts/install-local.sh --dry-run --target-dir <pfad>`
   - optionale Installvalidierung nach erfolgreichem Kopiervorgang: `./scripts/validate-installed.sh --target-dir <pfad>`
-- Paketierung (`0.3.95`): `./scripts/package.sh` erzeugt `dist/atcinna@H234598-<version>.tar.gz`.
+- Paketierung (`0.3.96`): `./scripts/package.sh` erzeugt `dist/atcinna@H234598-<version>.tar.gz`.
 - Runtime-Smoke:
   - Nicht mutierend: `./scripts/runtime-smoke.sh`
   - Temporär aktivierend (mit automatischem Zurücksetzen): `./scripts/runtime-smoke.sh --activate-temporarily`
