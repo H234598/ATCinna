@@ -627,6 +627,29 @@ for queue_selected_action in 'const runSelected = new PopupMenu.PopupMenuItem("D
         STATUS=1
     fi
 done
+for queue_selected_submenu in \
+    'const selectedDownloads = new PopupMenu.PopupSubMenuMenuItem("Downloads");' \
+    'selectedDownloads.menu.addMenuItem(preferSelected);' \
+    'selectedDownloads.menu.addMenuItem(putBackSelected);' \
+    'selectedDownloads.menu.addMenuItem(removeSelected);' \
+    'this._queueSection.addMenuItem(selectedDownloads);'; do
+    if ! rg -q -F "${queue_selected_submenu}" "$APPLET_JS"; then
+        echo "ERROR: applet queue selected action submenu wiring is missing: ${queue_selected_submenu}"
+        STATUS=1
+    fi
+done
+if rg -q -F 'this._queueSection.addMenuItem(preferSelected);' "$APPLET_JS"; then
+    echo "ERROR: applet queue action \"Downloads vorziehen\" must be under top-level Downloads submenu"
+    STATUS=1
+fi
+if rg -q -F 'this._queueSection.addMenuItem(putBackSelected);' "$APPLET_JS"; then
+    echo "ERROR: applet queue action \"Downloads zurückstellen\" must be under top-level Downloads submenu"
+    STATUS=1
+fi
+if rg -q -F 'this._queueSection.addMenuItem(removeSelected);' "$APPLET_JS"; then
+    echo "ERROR: applet queue action \"Downloads aus Liste entfernen\" must be under top-level Downloads submenu"
+    STATUS=1
+fi
 for queue_top_action in 'const playSelected = new PopupMenu.PopupMenuItem("Audio (URL) abspielen");' 'const playStoredSelected = new PopupMenu.PopupMenuItem("Gespeichertes Audio (Datei) abspielen");' 'const editSelected = new PopupMenu.PopupMenuItem("Download ändern");' 'const copySelected = new PopupMenu.PopupMenuItem("Download (URL) kopieren");' 'const infoSelected = new PopupMenu.PopupMenuItem("Audioinformation anzeigen");'; do
     if ! rg -q -F "${queue_top_action}" "$APPLET_JS"; then
         echo "ERROR: applet queue top-level selected media action is missing: ${queue_top_action}"

@@ -700,6 +700,29 @@ for applet_selected_action in 'const runSelected = new PopupMenu.PopupMenuItem("
         exit 1
     fi
 done
+for applet_selected_submenu in \
+    'const selectedDownloads = new PopupMenu.PopupSubMenuMenuItem("Downloads");' \
+    'selectedDownloads.menu.addMenuItem(preferSelected);' \
+    'selectedDownloads.menu.addMenuItem(putBackSelected);' \
+    'selectedDownloads.menu.addMenuItem(removeSelected);' \
+    'this._queueSection.addMenuItem(selectedDownloads);'; do
+    if ! rg -q -F "${applet_selected_submenu}" "$APPLET_JS"; then
+        echo "ERROR: installed applet queue selected submenu wiring is missing: ${applet_selected_submenu}"
+        exit 1
+    fi
+done
+if rg -q -F 'this._queueSection.addMenuItem(preferSelected);' "$APPLET_JS"; then
+    echo "ERROR: installed applet should place \"Downloads vorziehen\" into top-level queue Downloads submenu"
+    exit 1
+fi
+if rg -q -F 'this._queueSection.addMenuItem(putBackSelected);' "$APPLET_JS"; then
+    echo "ERROR: installed applet should place \"Downloads zurückstellen\" into top-level queue Downloads submenu"
+    exit 1
+fi
+if rg -q -F 'this._queueSection.addMenuItem(removeSelected);' "$APPLET_JS"; then
+    echo "ERROR: installed applet should place \"Downloads aus Liste entfernen\" into top-level queue Downloads submenu"
+    exit 1
+fi
 if ! rg -q -F 'payload.start_now === true' "$APPLET_JS"; then
     echo "ERROR: installed applet does not honor queue edit start_now payload"
     exit 1

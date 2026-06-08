@@ -1,4 +1,10 @@
 # Changelog
+## 0.3.94
+
+- Die drei Top-Level-Queue-Aktionen **Downloads vorziehen**, **Downloads zurückstellen** und **Downloads aus Liste entfernen** wurden aus der flachen Queue-Hauptliste in ein sichtbares Top-Level-Untermenü **Downloads** verschoben.
+- **Alle Downloads** bleibt als eigener Top-Level-Bereich mit **Alle Downloads starten**, **Alle Downloads stoppen**, **Alle wartenden Downloads stoppen** und **Liste der Downloads aufräumen** erhalten.
+- `scripts/check.sh`, `scripts/validate-installed.sh`, `atcinna@H234598/applet.js`, `metadata.json`, `VERSION`, `README.md` und der Umsetzungsplan wurden auf `0.3.94` angehoben.
+
 ## 0.3.93
 
 - Die Queue-Aktionen **Alle Downloads starten**, **Alle Downloads stoppen**, **Alle wartenden Downloads stoppen** und **Liste der Downloads aufräumen** wurden unter ein sichtbares Top-Level-Untermenü **Alle Downloads** verschoben, wobei die bestehenden Handler (`_runQueueRunAll`, `_runQueueCancelAll`, `_runQueueCancelQueued`, `_runQueueClear`) unverändert bleiben.

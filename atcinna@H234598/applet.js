@@ -2236,13 +2236,15 @@ class ATCinnaApplet extends Applet.TextIconApplet {
         resetSelection.connect("activate", () => this._runQueueResetSelection());
         this._queueSection.addMenuItem(resetSelection);
 
+        const selectedDownloads = new PopupMenu.PopupSubMenuMenuItem("Downloads");
+
         const preferSelected = new PopupMenu.PopupMenuItem("Downloads vorziehen");
         preferSelected.connect("activate", () => this._runQueuePreferSelected());
-        this._queueSection.addMenuItem(preferSelected);
+        selectedDownloads.menu.addMenuItem(preferSelected);
 
         const putBackSelected = new PopupMenu.PopupMenuItem("Downloads zurückstellen");
         putBackSelected.connect("activate", () => this._runQueuePutBackSelected());
-        this._queueSection.addMenuItem(putBackSelected);
+        selectedDownloads.menu.addMenuItem(putBackSelected);
 
         const cancelSelected = new PopupMenu.PopupMenuItem("Downloads stoppen");
         cancelSelected.connect("activate", () => this._runQueueCancelSelected());
@@ -2250,7 +2252,9 @@ class ATCinnaApplet extends Applet.TextIconApplet {
 
         const removeSelected = new PopupMenu.PopupMenuItem("Downloads aus Liste entfernen");
         removeSelected.connect("activate", () => this._runQueueRemoveSelected());
-        this._queueSection.addMenuItem(removeSelected);
+        selectedDownloads.menu.addMenuItem(removeSelected);
+
+        this._queueSection.addMenuItem(selectedDownloads);
 
         this._queueSection.addMenuItem(allDownloads);
 

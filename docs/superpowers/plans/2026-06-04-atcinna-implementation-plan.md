@@ -12,7 +12,7 @@
 
 ## Current Baseline
 
-- `VERSION` is `0.3.93`.
+- `VERSION` is `0.3.94`.
 - `atcinna@H234598/applet.js` provides the Cinnamon applet shell, popup search input, filter summary, refresh action, result rendering, history/bookmark sections, and play/open/download handoff.
 - `atcinna@H234598/scripts/atcinna-catalog` provides `refresh`, filtered `search`, Blacklist search modes including `blacklist-count`, direct `download`, `download-*` queue actions including targeted `download-run --url`, `download-update`, `history-*`, and `bookmark-*`.
 - `atcinna@H234598/scripts/atcinna-search-dialog`, `atcinna@H234598/scripts/atcinna-queue-edit-dialog`, `atcinna@H234598/scripts/atcinna-blacklist-dialog`, and `atcinna@H234598/scripts/atcinna-filter-profiles-dialog` provide optional external GTK dialogs used by popup actions; the primary in-popup search remains active when GTK is unavailable.
@@ -148,6 +148,13 @@
   - Reuse unchanged handlers `_runQueueRunAll`, `_runQueueCancelAll`, `_runQueueCancelQueued`, and `_runQueueClear`.
   - Keep Helper-/DB-/Downloader-/Filter-/Blacklist-/CI-Logic untouched.
   - Update `scripts/check.sh`, `scripts/validate-installed.sh`, `VERSION`, `atcinna@H234598/metadata.json`, `README.md`, and `CHANGELOG.md` to `0.3.93`.
+
+- [x] **Task 94: Move selected queue maintenance actions into top-level Downloads submenu (0.3.94)**
+  - Move top-level queue actions **Downloads vorziehen**, **Downloads zurückstellen**, and **Downloads aus Liste entfernen** from a flat queue listing into a visible top-level submenu **Downloads** in `atcinna@H234598/applet.js`.
+  - Keep **Alle Downloads** as a separate top-level queue submenu with **Alle Downloads starten**, **Alle Downloads stoppen**, **Alle wartenden Downloads stoppen**, and **Liste der Downloads aufräumen**.
+  - Reuse unchanged handlers `_runQueuePreferSelected`, `_runQueuePutBackSelected`, and `_runQueueRemoveSelected` for the selected-item actions.
+  - Keep Helper-/DB-/Downloader-/Filter-/Blacklist-/CI-Logic untouched.
+  - Update `scripts/check.sh`, `scripts/validate-installed.sh`, `VERSION`, `atcinna@H234598/metadata.json`, `README.md`, and `CHANGELOG.md` to `0.3.94`.
 
 ### Task 51: Optional SQLite Catalog Cache (0.3.51)
 
