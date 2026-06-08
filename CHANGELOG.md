@@ -1,4 +1,10 @@
 # Changelog
+## 0.3.98
+
+- Die sichtbare Queue-Auswahl ergänzt jetzt ATPlayer-nahe Top-Level-Kopieraktionen für **Genre in die Zwischenablage kopieren**, **Thema in die Zwischenablage kopieren** und **Titel in die Zwischenablage kopieren** auf dem ersten markierten Queue-Eintrag.
+- `scripts/check.sh` und `scripts/validate-installed.sh` prüfen dafür nun die neuen Queue-Labels, Handler-Wiring, Feldbindungen, Sensitivity-Weitergabe und das Copy-to-Clipboard-Verhalten auf `selectedItems[0].genre`, `selectedItems[0].topic` und `selectedItems[0].title`.
+- `VERSION`, `metadata.json`, `README.md` und der Umsetzungsplan wurden auf `0.3.98` angehoben.
+
 ## 0.3.97
 
 - Top-Level-Trefferaktion **Audio-URL kopieren** für den ersten markierten Treffer ergänzt: `check.sh` und `validate-installed.sh` prüfen jetzt das Top-Level-Item, `copyAudioUrl`-Wiring auf `_runResultCopyAudioUrlFirstSelected`, die Feldbindung `this._resultActionCopyAudioUrlFirstSelected` sowie das Sensitivity-Muster mit `hasSelection`.

@@ -86,6 +86,9 @@ class ATCinnaApplet extends Applet.TextIconApplet {
         this._queueActionPlayStoredSelected = null;
         this._queueActionEditSelected = null;
         this._queueActionCopySelected = null;
+        this._queueActionCopyGenreSelected = null;
+        this._queueActionCopyTopicSelected = null;
+        this._queueActionCopyTitleSelected = null;
         this._queueActionShowInfoSelected = null;
         this._queueActionPreferSelected = null;
         this._queueActionPutBackSelected = null;
@@ -2220,6 +2223,18 @@ class ATCinnaApplet extends Applet.TextIconApplet {
         copySelected.connect("activate", () => this._runQueueCopySelected());
         this._queueSection.addMenuItem(copySelected);
 
+        const copyGenreSelected = new PopupMenu.PopupMenuItem("Genre in die Zwischenablage kopieren");
+        copyGenreSelected.connect("activate", () => this._runQueueCopyGenreFirstSelected());
+        this._queueSection.addMenuItem(copyGenreSelected);
+
+        const copyTopicSelected = new PopupMenu.PopupMenuItem("Thema in die Zwischenablage kopieren");
+        copyTopicSelected.connect("activate", () => this._runQueueCopyTopicFirstSelected());
+        this._queueSection.addMenuItem(copyTopicSelected);
+
+        const copyTitleSelected = new PopupMenu.PopupMenuItem("Titel in die Zwischenablage kopieren");
+        copyTitleSelected.connect("activate", () => this._runQueueCopyTitleFirstSelected());
+        this._queueSection.addMenuItem(copyTitleSelected);
+
         const infoSelected = new PopupMenu.PopupMenuItem("Audioinformation anzeigen");
         infoSelected.connect("activate", () => this._runQueueShowInfoFirstSelected());
         this._queueSection.addMenuItem(infoSelected);
@@ -2292,6 +2307,9 @@ class ATCinnaApplet extends Applet.TextIconApplet {
         this._queueActionPlayStoredSelected = playStoredSelected;
         this._queueActionEditSelected = editSelected;
         this._queueActionCopySelected = copySelected;
+        this._queueActionCopyGenreSelected = copyGenreSelected;
+        this._queueActionCopyTopicSelected = copyTopicSelected;
+        this._queueActionCopyTitleSelected = copyTitleSelected;
         this._queueActionShowInfoSelected = infoSelected;
         this._queueActionPreferSelected = preferSelected;
         this._queueActionPutBackSelected = putBackSelected;
@@ -2977,6 +2995,33 @@ class ATCinnaApplet extends Applet.TextIconApplet {
         this._copyQueueUrl(selectedItems[0]);
     }
 
+    _runQueueCopyGenreFirstSelected() {
+        const selectedItems = this._getSelectedQueueItems();
+        if (!selectedItems.length) {
+            this._setStatus("Genre in die Zwischenablage kopieren: keine Auswahl");
+            return;
+        }
+        this._copyToClipboard(selectedItems[0].genre, "Genre in die Zwischenablage kopieren");
+    }
+
+    _runQueueCopyTopicFirstSelected() {
+        const selectedItems = this._getSelectedQueueItems();
+        if (!selectedItems.length) {
+            this._setStatus("Thema in die Zwischenablage kopieren: keine Auswahl");
+            return;
+        }
+        this._copyToClipboard(selectedItems[0].topic, "Thema in die Zwischenablage kopieren");
+    }
+
+    _runQueueCopyTitleFirstSelected() {
+        const selectedItems = this._getSelectedQueueItems();
+        if (!selectedItems.length) {
+            this._setStatus("Titel in die Zwischenablage kopieren: keine Auswahl");
+            return;
+        }
+        this._copyToClipboard(selectedItems[0].title, "Titel in die Zwischenablage kopieren");
+    }
+
     _runQueueShowInfoFirstSelected() {
         const selectedItems = this._getSelectedQueueItems();
         if (!selectedItems.length) {
@@ -3116,6 +3161,15 @@ class ATCinnaApplet extends Applet.TextIconApplet {
         }
         if (this._queueActionCopySelected) {
             this._queueActionCopySelected.setSensitive(hasSelection);
+        }
+        if (this._queueActionCopyGenreSelected) {
+            this._queueActionCopyGenreSelected.setSensitive(hasSelection);
+        }
+        if (this._queueActionCopyTopicSelected) {
+            this._queueActionCopyTopicSelected.setSensitive(hasSelection);
+        }
+        if (this._queueActionCopyTitleSelected) {
+            this._queueActionCopyTitleSelected.setSensitive(hasSelection);
         }
         if (this._queueActionShowInfoSelected) {
             this._queueActionShowInfoSelected.setSensitive(hasSelection);

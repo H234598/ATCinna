@@ -654,9 +654,45 @@ if rg -q -F 'this._queueSection.addMenuItem(removeSelected);' "$APPLET_JS"; then
     echo "ERROR: applet queue action \"Downloads aus Liste entfernen\" must be under top-level Downloads submenu"
     STATUS=1
 fi
-for queue_top_action in 'const playSelected = new PopupMenu.PopupMenuItem("Audio (URL) abspielen");' 'const playStoredSelected = new PopupMenu.PopupMenuItem("Gespeichertes Audio (Datei) abspielen");' 'const editSelected = new PopupMenu.PopupMenuItem("Download ändern");' 'const copySelected = new PopupMenu.PopupMenuItem("Download (URL) kopieren");' 'const infoSelected = new PopupMenu.PopupMenuItem("Audioinformation anzeigen");'; do
+for queue_top_action in 'const playSelected = new PopupMenu.PopupMenuItem("Audio (URL) abspielen");' 'const playStoredSelected = new PopupMenu.PopupMenuItem("Gespeichertes Audio (Datei) abspielen");' 'const editSelected = new PopupMenu.PopupMenuItem("Download ändern");' 'const copySelected = new PopupMenu.PopupMenuItem("Download (URL) kopieren");' 'const copyGenreSelected = new PopupMenu.PopupMenuItem("Genre in die Zwischenablage kopieren");' 'const copyTopicSelected = new PopupMenu.PopupMenuItem("Thema in die Zwischenablage kopieren");' 'const copyTitleSelected = new PopupMenu.PopupMenuItem("Titel in die Zwischenablage kopieren");' 'const infoSelected = new PopupMenu.PopupMenuItem("Audioinformation anzeigen");'; do
     if ! rg -q -F "${queue_top_action}" "$APPLET_JS"; then
         echo "ERROR: applet queue top-level selected media action is missing: ${queue_top_action}"
+        STATUS=1
+    fi
+done
+for queue_copy_action in \
+    'copyGenreSelected.connect("activate", () => this._runQueueCopyGenreFirstSelected());' \
+    'copyTopicSelected.connect("activate", () => this._runQueueCopyTopicFirstSelected());' \
+    'copyTitleSelected.connect("activate", () => this._runQueueCopyTitleFirstSelected());'; do
+    if ! rg -q -F "${queue_copy_action}" "$APPLET_JS"; then
+        echo "ERROR: applet queue top-level copy action wiring is missing: ${queue_copy_action}"
+        STATUS=1
+    fi
+done
+for queue_copy_field in \
+    'this._queueActionCopyGenreSelected = copyGenreSelected;' \
+    'this._queueActionCopyTopicSelected = copyTopicSelected;' \
+    'this._queueActionCopyTitleSelected = copyTitleSelected;'; do
+    if ! rg -q -F "${queue_copy_field}" "$APPLET_JS"; then
+        echo "ERROR: applet queue top-level copy action field is missing: ${queue_copy_field}"
+        STATUS=1
+    fi
+done
+for queue_copy_sensitive in \
+    'if (this._queueActionCopyGenreSelected) {' \
+    'if (this._queueActionCopyTopicSelected) {' \
+    'if (this._queueActionCopyTitleSelected) {'; do
+    if ! rg -q -F "${queue_copy_sensitive}" "$APPLET_JS"; then
+        echo "ERROR: applet queue top-level copy action sensitivity wiring is missing: ${queue_copy_sensitive}"
+        STATUS=1
+    fi
+done
+for queue_copy_payload in \
+    'this._copyToClipboard(selectedItems[0].genre, "Genre in die Zwischenablage kopieren");' \
+    'this._copyToClipboard(selectedItems[0].topic, "Thema in die Zwischenablage kopieren");' \
+    'this._copyToClipboard(selectedItems[0].title, "Titel in die Zwischenablage kopieren");'; do
+    if ! rg -q -F "${queue_copy_payload}" "$APPLET_JS"; then
+        echo "ERROR: applet queue top-level copy handler is not using the selected queue item payload: ${queue_copy_payload}"
         STATUS=1
     fi
 done
@@ -706,7 +742,7 @@ for result_selection_handler in "_resultSelectionItems" "_resultItemsCache" "_se
         STATUS=1
     fi
 done
-for queue_selection_handler in "_queueSelectionItems" "_queueItemsCache" "_queueActionRunSelected" "_queueActionPlaySelected" "_queueActionPlayStoredSelected" "_queueActionEditSelected" "_queueActionCopySelected" "_queueActionShowInfoSelected" "_queueActionPreferSelected" "_queueActionPutBackSelected" "_runQueueSelectAll" "_runQueueInvertSelection" "_runQueueResetSelection" "_runQueueToggleSelection" "_runQueueRunSelected" "_runQueuePlaySelected" "_runQueueOpenStoredSelected" "_runQueueEditSelected" "_runQueueCopySelected" "_runQueueShowInfoFirstSelected" "_runQueuePreferSelected" "_runQueuePutBackSelected" "_runQueueCancelSelected" "_runQueueRemoveSelected" "_runQueueBatchAction" "_getSelectedQueueItems" "_queueItemKey" "_updateQueueSelectionActionState"; do
+for queue_selection_handler in "_queueSelectionItems" "_queueItemsCache" "_queueActionRunSelected" "_queueActionPlaySelected" "_queueActionPlayStoredSelected" "_queueActionEditSelected" "_queueActionCopySelected" "_queueActionCopyGenreSelected" "_queueActionCopyTopicSelected" "_queueActionCopyTitleSelected" "_queueActionShowInfoSelected" "_queueActionPreferSelected" "_queueActionPutBackSelected" "_runQueueSelectAll" "_runQueueInvertSelection" "_runQueueResetSelection" "_runQueueToggleSelection" "_runQueueRunSelected" "_runQueuePlaySelected" "_runQueueOpenStoredSelected" "_runQueueEditSelected" "_runQueueCopySelected" "_runQueueCopyGenreFirstSelected" "_runQueueCopyTopicFirstSelected" "_runQueueCopyTitleFirstSelected" "_runQueueShowInfoFirstSelected" "_runQueuePreferSelected" "_runQueuePutBackSelected" "_runQueueCancelSelected" "_runQueueRemoveSelected" "_runQueueBatchAction" "_getSelectedQueueItems" "_queueItemKey" "_updateQueueSelectionActionState"; do
     if ! rg -q -F "${queue_selection_handler}" "$APPLET_JS"; then
         echo "ERROR: applet queue selection handler is missing: ${queue_selection_handler}"
         STATUS=1

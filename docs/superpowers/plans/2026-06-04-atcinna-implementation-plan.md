@@ -12,7 +12,7 @@
 
 ## Current Baseline
 
-- `VERSION` is `0.3.97`.
+- `VERSION` is `0.3.98`.
 - `atcinna@H234598/applet.js` provides the Cinnamon applet shell, popup search input, filter summary, refresh action, result rendering, history/bookmark sections, and play/open/download handoff.
 - `atcinna@H234598/scripts/atcinna-catalog` provides `refresh`, filtered `search`, Blacklist search modes including `blacklist-count`, direct `download`, `download-*` queue actions including targeted `download-run --url`, `download-update`, `history-*`, and `bookmark-*`.
 - `atcinna@H234598/scripts/atcinna-search-dialog`, `atcinna@H234598/scripts/atcinna-queue-edit-dialog`, `atcinna@H234598/scripts/atcinna-blacklist-dialog`, and `atcinna@H234598/scripts/atcinna-filter-profiles-dialog` provide optional external GTK dialogs used by popup actions; the primary in-popup search remains active when GTK is unavailable.
@@ -170,6 +170,11 @@
   - Add top-level result action **Audio-URL kopieren** and grep/contract checks in `scripts/check.sh` and `scripts/validate-installed.sh`.
   - Verify wiring to `this._runResultCopyAudioUrlFirstSelected()`, field assignment `this._resultActionCopyAudioUrlFirstSelected`, and selection-state sensitivity through `hasSelection`.
   - Verify copy behavior is explicitly implemented as `this._copyToClipboard(selectedItems[0].url, "Audio-URL kopieren")` and synchronize release metadata/docs versions.
+
+- [x] **Task 98: Validate top-level queue metadata copy parity (0.3.98)**
+  - Add top-level queue actions **Genre in die Zwischenablage kopieren**, **Thema in die Zwischenablage kopieren**, and **Titel in die Zwischenablage kopieren** for the first selected queue item.
+  - Verify wiring to `_runQueueCopyGenreFirstSelected()`, `_runQueueCopyTopicFirstSelected()`, and `_runQueueCopyTitleFirstSelected()`, plus the corresponding field bindings and `hasSelection`-based sensitivity updates.
+  - Verify copy behavior is explicitly implemented as `this._copyToClipboard(selectedItems[0].genre, "Genre in die Zwischenablage kopieren")`, `this._copyToClipboard(selectedItems[0].topic, "Thema in die Zwischenablage kopieren")`, and `this._copyToClipboard(selectedItems[0].title, "Titel in die Zwischenablage kopieren")` and synchronize release metadata/docs versions.
 
 ### Task 51: Optional SQLite Catalog Cache (0.3.51)
 

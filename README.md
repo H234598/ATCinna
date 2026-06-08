@@ -32,6 +32,7 @@ GNOME/Cinnamon-UI-Elemente plus einen kleinen Python-Helper.
 - Trefferliste mit ATPlayer-naher sichtbarer Auswahl: Treffer auswählen, Auswahl umkehren/zurücksetzen, alle markierten Audios abspielen, markierte Audios speichern (in die Download-Warteschlange legen), Filme als gesehen/ungesehen markieren, neue Bookmarks anlegen und Bookmarks löschen.
 - Treffer-Untermenüs enthalten zusätzlich die Kontextaktion **Tabelle zurücksetzen**.
 - Top-Level trefferbezogene ATPlayer-nähere Aktionen ergänzt: **Film abspielen**, **Film speichern**, **Filminformation anzeigen**, **Audio-URL kopieren**, **Thema in die Zwischenablage kopieren**, **Titel in die Zwischenablage kopieren**, **Blacklist-Eintrag für den Film erstellen** und **Thema direkt in die Blacklist einfügen**.
+- Die sichtbare Queue-Auswahl ergänzt ATPlayer-nahe Top-Level-Kopieraktionen für **Genre in die Zwischenablage kopieren**, **Thema in die Zwischenablage kopieren** und **Titel in die Zwischenablage kopieren** auf dem ersten markierten Queue-Eintrag.
 - Die beiden Top-Level-Blacklist-Aktionen verarbeiten den ersten markierten sichtbaren Treffer, melden **keine Auswahl** sowie **kein Thema** klar und verwenden weiterhin `blacklist-add` ohne Backendänderung.
 - Beim Abspielen eines Eintrags wird er zusätzlich im Verlauf gespeichert; Kontextmenüs können Einträge über **Filme als gesehen markieren** direkt als gesehen markieren oder über **Filme als ungesehen markieren** wieder aus dem Verlauf entfernen.
 - Website-Aktion (falls vorhanden).
@@ -78,7 +79,7 @@ GNOME/Cinnamon-UI-Elemente plus einen kleinen Python-Helper.
   - mit alternativer Basis: `./scripts/install-local.sh --target-dir <pfad>`
   - im Dry-Run: `./scripts/install-local.sh --dry-run --target-dir <pfad>`
   - optionale Installvalidierung nach erfolgreichem Kopiervorgang: `./scripts/validate-installed.sh --target-dir <pfad>`
-- Paketierung (`0.3.97`): `./scripts/package.sh` erzeugt `dist/atcinna@H234598-<version>.tar.gz`.
+- Paketierung (`0.3.98`): `./scripts/package.sh` erzeugt `dist/atcinna@H234598-<version>.tar.gz`.
 - Runtime-Smoke:
   - Nicht mutierend: `./scripts/runtime-smoke.sh`
   - Temporär aktivierend (mit automatischem Zurücksetzen): `./scripts/runtime-smoke.sh --activate-temporarily`

@@ -913,9 +913,45 @@ for applet_label in "Hilfedialog" "Anleitung im Web" "Blacklist verwalten" "Filt
         exit 1
     fi
 done
-for applet_top_action in 'const playSelected = new PopupMenu.PopupMenuItem("Audio (URL) abspielen");' 'const playStoredSelected = new PopupMenu.PopupMenuItem("Gespeichertes Audio (Datei) abspielen");' 'const editSelected = new PopupMenu.PopupMenuItem("Download ändern");' 'const copySelected = new PopupMenu.PopupMenuItem("Download (URL) kopieren");' 'const infoSelected = new PopupMenu.PopupMenuItem("Audioinformation anzeigen");'; do
+for applet_top_action in 'const playSelected = new PopupMenu.PopupMenuItem("Audio (URL) abspielen");' 'const playStoredSelected = new PopupMenu.PopupMenuItem("Gespeichertes Audio (Datei) abspielen");' 'const editSelected = new PopupMenu.PopupMenuItem("Download ändern");' 'const copySelected = new PopupMenu.PopupMenuItem("Download (URL) kopieren");' 'const copyGenreSelected = new PopupMenu.PopupMenuItem("Genre in die Zwischenablage kopieren");' 'const copyTopicSelected = new PopupMenu.PopupMenuItem("Thema in die Zwischenablage kopieren");' 'const copyTitleSelected = new PopupMenu.PopupMenuItem("Titel in die Zwischenablage kopieren");' 'const infoSelected = new PopupMenu.PopupMenuItem("Audioinformation anzeigen");'; do
     if ! rg -q -F "${applet_top_action}" "$APPLET_JS"; then
         echo "ERROR: installed applet queue top-level selected media action is missing: ${applet_top_action}"
+        exit 1
+    fi
+done
+for applet_top_action_wiring in \
+    'copyGenreSelected.connect("activate", () => this._runQueueCopyGenreFirstSelected());' \
+    'copyTopicSelected.connect("activate", () => this._runQueueCopyTopicFirstSelected());' \
+    'copyTitleSelected.connect("activate", () => this._runQueueCopyTitleFirstSelected());'; do
+    if ! rg -q -F "${applet_top_action_wiring}" "$APPLET_JS"; then
+        echo "ERROR: installed applet queue top-level copy action wiring is missing: ${applet_top_action_wiring}"
+        exit 1
+    fi
+done
+for applet_top_action_field in \
+    'this._queueActionCopyGenreSelected = copyGenreSelected;' \
+    'this._queueActionCopyTopicSelected = copyTopicSelected;' \
+    'this._queueActionCopyTitleSelected = copyTitleSelected;'; do
+    if ! rg -q -F "${applet_top_action_field}" "$APPLET_JS"; then
+        echo "ERROR: installed applet queue top-level copy action field is missing: ${applet_top_action_field}"
+        exit 1
+    fi
+done
+for applet_top_action_sensitive in \
+    'if (this._queueActionCopyGenreSelected) {' \
+    'if (this._queueActionCopyTopicSelected) {' \
+    'if (this._queueActionCopyTitleSelected) {'; do
+    if ! rg -q -F "${applet_top_action_sensitive}" "$APPLET_JS"; then
+        echo "ERROR: installed applet queue top-level copy action sensitivity wiring is missing: ${applet_top_action_sensitive}"
+        exit 1
+    fi
+done
+for applet_top_action_payload in \
+    'this._copyToClipboard(selectedItems[0].genre, "Genre in die Zwischenablage kopieren");' \
+    'this._copyToClipboard(selectedItems[0].topic, "Thema in die Zwischenablage kopieren");' \
+    'this._copyToClipboard(selectedItems[0].title, "Titel in die Zwischenablage kopieren");'; do
+    if ! rg -q -F "${applet_top_action_payload}" "$APPLET_JS"; then
+        echo "ERROR: installed applet queue top-level copy handler is not using the selected queue item payload: ${applet_top_action_payload}"
         exit 1
     fi
 done
@@ -925,7 +961,7 @@ for applet_result_entry_action in 'const resultEntryResetSelection = new PopupMe
         exit 1
     fi
 done
-for applet_symbol in "_runQueuePlaySelected" "_runQueueOpenStoredSelected" "_runQueueEditSelected" "_runQueueCopySelected" "_runQueueShowInfoFirstSelected" "_runQueueRunSelected" "_runQueuePreferSelected" "_runQueuePutBackSelected" "_queueActionRunSelected" "_queueActionPlaySelected" "_queueActionPlayStoredSelected" "_queueActionEditSelected" "_queueActionCopySelected" "_queueActionShowInfoSelected" "_queueActionPreferSelected" "_queueActionPutBackSelected"; do
+for applet_symbol in "_runQueuePlaySelected" "_runQueueOpenStoredSelected" "_runQueueEditSelected" "_runQueueCopySelected" "_runQueueCopyGenreFirstSelected" "_runQueueCopyTopicFirstSelected" "_runQueueCopyTitleFirstSelected" "_runQueueShowInfoFirstSelected" "_runQueueRunSelected" "_runQueuePreferSelected" "_runQueuePutBackSelected" "_queueActionRunSelected" "_queueActionPlaySelected" "_queueActionPlayStoredSelected" "_queueActionEditSelected" "_queueActionCopySelected" "_queueActionCopyGenreSelected" "_queueActionCopyTopicSelected" "_queueActionCopyTitleSelected" "_queueActionShowInfoSelected" "_queueActionPreferSelected" "_queueActionPutBackSelected"; do
     if ! rg -q -F "${applet_symbol}" "$APPLET_JS"; then
         echo "ERROR: installed applet queue selected-run wiring is missing: ${applet_symbol}"
         exit 1
