@@ -1,4 +1,9 @@
 # Changelog
+## 0.3.95
+
+- Queue-Eintragskontexte ergänzen jetzt die Website-Aktion über die bestehende `_addWebsiteAction(row.menu, item)`-Einbindung, wie in Treffer-, Verlauf- und Bookmark-Kontexten.
+- `scripts/check.sh`, `scripts/validate-installed.sh`, `atcinna@H234598/applet.js`, `metadata.json`, `VERSION`, `README.md` und der Umsetzungsplan wurden auf `0.3.95` angehoben.
+
 ## 0.3.94
 
 - Die drei Top-Level-Queue-Aktionen **Downloads vorziehen**, **Downloads zurückstellen** und **Downloads aus Liste entfernen** wurden aus der flachen Queue-Hauptliste in ein sichtbares Top-Level-Untermenü **Downloads** verschoben.

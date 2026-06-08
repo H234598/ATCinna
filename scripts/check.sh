@@ -591,6 +591,10 @@ for queue_entry_stored_menu in \
         STATUS=1
     fi
 done
+if ! rg -q -P -U '_renderQueue\(items\) \{[\s\S]*?row\.menu\.addMenuItem\(cancel\);[\s\S]*?this\._addWebsiteAction\(row\.menu, item\);' "$APPLET_JS"; then
+    echo "ERROR: applet queue entry context is missing _addWebsiteAction(row.menu, item)"
+    STATUS=1
+fi
 if rg -q -F 'row.menu.addMenuItem(openFile);' "$APPLET_JS"; then
     echo "ERROR: applet queue entry should not add Gespeichertes Audio (Datei) abspielen directly to row menu"
     STATUS=1

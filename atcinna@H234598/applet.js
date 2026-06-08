@@ -2816,6 +2816,7 @@ class ATCinnaApplet extends Applet.TextIconApplet {
             cancel.connect("activate", () => this._runQueueCancelItem(item));
             row.menu.addMenuItem(cancel);
 
+            this._addWebsiteAction(row.menu, item);
             this._addInfoAction(row.menu, item);
             this._addFilterActions(row.menu, item);
             this._addMetadataCopyActions(row.menu, item);
