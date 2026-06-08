@@ -1325,6 +1325,10 @@ def _normalize_queue_entry(entry):
         "path": _normalize_entry_value(entry.get("path")),
         "error": _normalize_entry_value(entry.get("error")),
         "info_file": _normalize_bool_value(entry.get("info_file"), False),
+        "placed_back": _normalize_bool_value(
+            entry.get("placed_back") if "placed_back" in entry else entry.get("placedBack"),
+            False,
+        ),
         "download_file_name": _normalize_download_file_name(entry.get("download_file_name", ""), entry.get("url", "")),
         "download_file_name_template": _normalize_download_file_name_template(entry.get("download_file_name_template", "")),
     }
@@ -1686,7 +1690,13 @@ def action_download_enqueue(args):
     item = _entry_from_args_with_folder(args)
     with _store_lock(_queue_path()):
         entries = _load_queue()
+        existing_placed_back = False
+        for entry in entries:
+            if entry.get("url") == item["url"]:
+                existing_placed_back = entry.get("placed_back", False)
+                break
         entries = [entry for entry in entries if entry.get("url") != item["url"]]
+        item["placed_back"] = existing_placed_back
         item["timestamp"] = int(time.time())
         entries.append(item)
         if QUEUE_MAX_ENTRIES > 0:
@@ -1697,7 +1707,15 @@ def action_download_enqueue(args):
 
 def action_download_list(args):
     entries = _load_queue()
-    print(json.dumps({"status": "ok", "count": len(entries), "results": entries}))
+    if getattr(args, "reset_placed_back", False):
+        for entry in entries:
+            if entry.get("placed_back"):
+                entry["placed_back"] = False
+        _store_queue(entries)
+        results = entries
+    else:
+        results = [entry for entry in entries if not entry.get("placed_back")]
+    print(json.dumps({"status": "ok", "count": len(results), "results": results}))
 
 
 def _remove_entry_by_url(queue_entries, target_url):
@@ -1888,6 +1906,7 @@ def action_download_prefer(args):
             return
 
         entry = entries.pop(target_index)
+        entry["placed_back"] = False
         for insert_index, existing in enumerate(entries):
             if existing.get("status") == "queued":
                 entries.insert(insert_index, entry)
@@ -1914,6 +1933,7 @@ def action_download_put_back(args):
             return
 
         entry = entries.pop(target_index)
+        entry["placed_back"] = True
         insert_index = None
         for scan_index in range(len(entries) - 1, -1, -1):
             if entries[scan_index].get("status") == "queued":
@@ -1936,6 +1956,10 @@ def _claim_queued_download(target_url=""):
             if target and entry.get("url") != target:
                 continue
             if entry.get("status") == "queued":
+                if entry.get("placed_back"):
+                    if target:
+                        matching_not_queued = True
+                    continue
                 queue_index = index
                 break
             if target:
@@ -2801,7 +2825,8 @@ def parse_args():
     download_enqueue.add_argument("--download-file-name", default="", help="Explicit safe download file name")
     download_enqueue.add_argument("--download-file-name-template", default="", help="ATPlayer-style download file name template")
 
-    sub.add_parser("download-list", help="List queue entries")
+    download_list = sub.add_parser("download-list", help="List queue entries")
+    download_list.add_argument("--reset-placed-back", action="store_true", default=False, help="Reset placed-back queue entries before listing")
     sub.add_parser("download-error-list", help="List persistent download errors")
     sub.add_parser("download-error-clear", help="Clear persistent download errors")
     sub.add_parser("download-folder-history-list", help="List queued download folder history")

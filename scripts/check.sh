@@ -478,12 +478,24 @@ for applet_label in "Download starten" "Downloads aktualisieren" "Erledigte entf
         STATUS=1
     fi
 done
+if ! rg -q -F 'refresh.connect("activate", () => this._runQueueList(true));' "$APPLET_JS"; then
+    echo "ERROR: applet queue refresh action must reset placed-back entries"
+    STATUS=1
+fi
+if ! rg -q -F 'args.push("--reset-placed-back");' "$APPLET_JS"; then
+    echo "ERROR: applet queue refresh path must pass --reset-placed-back to helper"
+    STATUS=1
+fi
 for helper_action in download-enqueue download-list download-run-next download-run download-cancel download-clear download-folder-history-list download-folder-history-clear; do
     if ! rg -q -F "\"${helper_action}\"" "$HELPER"; then
         echo "ERROR: helper action is missing: ${helper_action}"
         STATUS=1
     fi
 done
+if ! rg -q -F -- '--reset-placed-back' "$HELPER"; then
+    echo "ERROR: helper download-list reset flag is missing"
+    STATUS=1
+fi
 for helper_action in download-remove download-undo download-prefer download-put-back download-trash-file; do
     if ! rg -q -F "\"${helper_action}\"" "$HELPER"; then
         echo "ERROR: helper action is missing: ${helper_action}"
@@ -2865,7 +2877,7 @@ if ! echo "$QUEUE_ADD_META" | jq -e '.status == "ok"' >/dev/null; then
     exit 1
 fi
 QUEUE_LIST="$(python3 "$HELPER" download-list)"
-if ! echo "$QUEUE_LIST" | jq -e --arg one "$QUEUE_URL_ONE" --arg two "$QUEUE_URL_TWO" '.status == "ok" and .count == 2 and (.results | map(.url) | index($one) != null) and (.results | map(.url) | index($two) != null) and ([.results[] | select(.url == $one and .title == "Queue One Updated")] | length) == 1' >/dev/null; then
+if ! echo "$QUEUE_LIST" | jq -e --arg one "$QUEUE_URL_ONE" --arg two "$QUEUE_URL_TWO" '.status == "ok" and .count == 2 and (.results | map(.url) | index($one) != null) and (.results | map(.url) | index($two) != null) and ([.results[] | select(.url == $one and .title == "Queue One Updated")] | length) == 1 and (.results | map(.placed_back) | all(. == false))' >/dev/null; then
     echo "ERROR: download-list/dedupe/FIFO order unexpected"
     echo "$QUEUE_LIST"
     exit 1
@@ -3115,15 +3127,21 @@ if ! echo "$QUEUE_PUT_BACK" | jq -e '.status == "ok" and .moved == true' >/dev/n
     echo "$QUEUE_PUT_BACK"
     exit 1
 fi
+QUEUE_STORE_PATH="$XDG_DATA_HOME/atcinna@H234598/download-queue.json"
+if ! jq -e --arg two "$QUEUE_URL_TWO" '.[] | select(.url == $two) | .placed_back == true' "$QUEUE_STORE_PATH" >/dev/null; then
+    echo "ERROR: download-put-back did not persist placed_back=true"
+    cat "$QUEUE_STORE_PATH"
+    exit 1
+fi
 QUEUE_LIST_AFTER_PUT_BACK="$(python3 "$HELPER" download-list)"
-if ! echo "$QUEUE_LIST_AFTER_PUT_BACK" | jq -e --arg two "$QUEUE_URL_TWO" '.results[1].url == $two' >/dev/null; then
-    echo "ERROR: download-put-back did not move entry behind queued peers"
+if ! echo "$QUEUE_LIST_AFTER_PUT_BACK" | jq -e --arg one "$QUEUE_URL_ONE" --arg two "$QUEUE_URL_TWO" '.status == "ok" and (.results | map(.url) | index($one) != null) and (.results | map(.url) | index($two) == null) and (.results | map(select(.status == "queued")) | length == 1) and (.results | map(.placed_back) | all(. == false))' >/dev/null; then
+    echo "ERROR: download-put-back did not hide the returned entry"
     echo "$QUEUE_LIST_AFTER_PUT_BACK"
     exit 1
 fi
 QUEUE_RUN_NEXT="$(python3 "$HELPER" download-run-next)"
-if ! echo "$QUEUE_RUN_NEXT" | jq -e '.status == "ok" and .result.status == "finished" and (.result.path | endswith(".mp3"))' >/dev/null; then
-    echo "ERROR: download-run-next did not finish local queued item"
+if ! echo "$QUEUE_RUN_NEXT" | jq -e --arg one "$QUEUE_URL_ONE" '.status == "ok" and .result.status == "finished" and .result.url == $one and (.result.path | endswith(".mp3"))' >/dev/null; then
+    echo "ERROR: download-run-next did not skip placed-back entry"
     echo "$QUEUE_RUN_NEXT"
     exit 1
 fi
@@ -3133,14 +3151,26 @@ if [[ ! -f "$QUEUE_PATH" ]]; then
     exit 1
 fi
 QUEUE_LIST_AFTER_RUN="$(python3 "$HELPER" download-list)"
-if ! echo "$QUEUE_LIST_AFTER_RUN" | jq -e '.results[0].status == "finished" and .results[1].status == "queued"' >/dev/null; then
+if ! echo "$QUEUE_LIST_AFTER_RUN" | jq -e --arg one "$QUEUE_URL_ONE" --arg two "$QUEUE_URL_TWO" '.status == "ok" and (.results | map(.url) | index($one) != null) and (.results | map(.url) | index($two) == null) and (.results | map(select(.status == "queued")) | length == 0) and (.results | map(select(.url == $one and .status == "finished")) | length == 1)' >/dev/null; then
     echo "ERROR: queue state after run-next unexpected"
     echo "$QUEUE_LIST_AFTER_RUN"
     exit 1
 fi
 QUEUE_RUN_TARGET="$(python3 "$HELPER" download-run --url "$QUEUE_URL_TWO")"
+if ! echo "$QUEUE_RUN_TARGET" | jq -e --arg two "$QUEUE_URL_TWO" '.status == "ok" and .url == $two and .state == "not-queued"' >/dev/null; then
+    echo "ERROR: download-run should skip placed-back targeted item"
+    echo "$QUEUE_RUN_TARGET"
+    exit 1
+fi
+QUEUE_LIST_AFTER_RESET="$(python3 "$HELPER" download-list --reset-placed-back)"
+if ! echo "$QUEUE_LIST_AFTER_RESET" | jq -e --arg one "$QUEUE_URL_ONE" --arg two "$QUEUE_URL_TWO" '.status == "ok" and (.results | map(.url) | index($one) != null) and (.results | map(.url) | index($two) != null) and (.results | map(select(.status == "queued")) | length == 1) and (.results | map(.placed_back) | all(. == false))' >/dev/null; then
+    echo "ERROR: download-list --reset-placed-back did not restore hidden entries"
+    echo "$QUEUE_LIST_AFTER_RESET"
+    exit 1
+fi
+QUEUE_RUN_TARGET="$(python3 "$HELPER" download-run --url "$QUEUE_URL_TWO")"
 if ! echo "$QUEUE_RUN_TARGET" | jq -e --arg two "$QUEUE_URL_TWO" '.status == "ok" and .result.url == $two and .result.status == "finished" and (.result.path | endswith(".mp3"))' >/dev/null; then
-    echo "ERROR: download-run did not finish targeted local queued item"
+    echo "ERROR: download-run did not finish targeted local queued item after reset"
     echo "$QUEUE_RUN_TARGET"
     exit 1
 fi
@@ -3150,7 +3180,7 @@ if [[ ! -f "$QUEUE_TARGET_PATH" ]]; then
     exit 1
 fi
 QUEUE_LIST_AFTER_TARGET_RUN="$(python3 "$HELPER" download-list)"
-if ! echo "$QUEUE_LIST_AFTER_TARGET_RUN" | jq -e '.results[0].status == "finished" and .results[1].status == "finished"' >/dev/null; then
+if ! echo "$QUEUE_LIST_AFTER_TARGET_RUN" | jq -e --arg one "$QUEUE_URL_ONE" --arg two "$QUEUE_URL_TWO" '.status == "ok" and (.results | map(select(.url == $one and .status == "finished")) | length == 1) and (.results | map(select(.url == $two and .status == "finished")) | length == 1) and (.results | map(select(.status == "queued")) | length == 0)' >/dev/null; then
     echo "ERROR: queue state after targeted run unexpected"
     echo "$QUEUE_LIST_AFTER_TARGET_RUN"
     exit 1

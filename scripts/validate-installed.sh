@@ -719,6 +719,18 @@ for applet_label in "Download starten" "Downloads aktualisieren" "Downloads star
         exit 1
     fi
 done
+if ! rg -q -F 'refresh.connect("activate", () => this._runQueueList(true));' "$APPLET_JS"; then
+    echo "ERROR: installed applet queue refresh action must reset placed-back entries"
+    exit 1
+fi
+if ! rg -q -F 'args.push("--reset-placed-back");' "$APPLET_JS"; then
+    echo "ERROR: installed applet queue refresh path must pass --reset-placed-back to helper"
+    exit 1
+fi
+if ! rg -q -F -- '--reset-placed-back' "$HELPER"; then
+    echo "ERROR: installed helper download-list reset flag is missing"
+    exit 1
+fi
 if ! rg -q -F 'new PopupMenu.PopupSubMenuMenuItem("Alle Downloads")' "$APPLET_JS"; then
     echo "ERROR: installed applet is missing queue bulk submenu"
     exit 1

@@ -2188,7 +2188,7 @@ class ATCinnaApplet extends Applet.TextIconApplet {
         this._queueSection.addMenuItem(show);
 
         const refresh = new PopupMenu.PopupMenuItem("Downloads aktualisieren");
-        refresh.connect("activate", () => this._runQueueList());
+        refresh.connect("activate", () => this._runQueueList(true));
         this._queueSection.addMenuItem(refresh);
 
         const showErrors = new PopupMenu.PopupMenuItem("Downloadfehler anzeigen");
@@ -2361,10 +2361,12 @@ class ATCinnaApplet extends Applet.TextIconApplet {
         });
     }
 
-    _runQueueList() {
-        this._runHelper([
-            "download-list"
-        ], (status, stdout, stderr) => {
+    _runQueueList(resetPlacedBack = false) {
+        const args = ["download-list"];
+        if (resetPlacedBack === true) {
+            args.push("--reset-placed-back");
+        }
+        this._runHelper(args, (status, stdout, stderr) => {
             if (status !== CMD_SUCCESS) {
                 this._setStatus(`download-list fehlgeschlagen: ${stderr || "unbekannter Fehler"}`);
                 return;

@@ -1,4 +1,10 @@
 # Changelog
+## 0.3.99
+
+- Die Queue führt jetzt ein persistentes `placed_back`-Feld je Eintrag. `download-put-back` setzt es auf `true`, `download-list` blendet solche Einträge aus, `download-list --reset-placed-back` macht sie wieder sichtbar und `download-run-next` sowie `download-run --url ...` überspringen versteckte Einträge.
+- Die Applet-Aktion **Downloads aktualisieren** nutzt jetzt den Reset-Pfad, damit zurückgestellte Einträge wieder in der sichtbaren Warteschlange erscheinen.
+- `scripts/check.sh` und `scripts/validate-installed.sh` prüfen die neue Sichtbarkeitssemantik, den Reset-Pfad und die installierte Refresh-Wiring-Route; `VERSION`, `metadata.json`, `README.md` und der Umsetzungsplan wurden auf `0.3.99` angehoben.
+
 ## 0.3.98
 
 - Die sichtbare Queue-Auswahl ergänzt jetzt ATPlayer-nahe Top-Level-Kopieraktionen für **Genre in die Zwischenablage kopieren**, **Thema in die Zwischenablage kopieren** und **Titel in die Zwischenablage kopieren** auf dem ersten markierten Queue-Eintrag.
