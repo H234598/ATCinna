@@ -1,4 +1,9 @@
 # Changelog
+## 0.3.100
+
+- Die Audioinformation zeigt Queue-spezifische Zusatzfelder jetzt nur für echte Queue-Einträge: **Status**, **Ordner**, **Dateiname**, **Dateinamensvorlage**, **Infodatei**, **Fehler** und **Zurückgestellt** werden nur gerendert, wenn das Objekt entsprechende Queue-Felder besitzt.
+- `scripts/check.sh` und `scripts/validate-installed.sh` prüfen dafür die neuen Queue-Feldzugriffe, die `Ja`/`Nein`-Normalisierung und die Label-Kontrakte; `VERSION`, `metadata.json`, `README.md` und der Umsetzungsplan wurden auf `0.3.100` angehoben.
+
 ## 0.3.99
 
 - Die Queue führt jetzt ein persistentes `placed_back`-Feld je Eintrag. `download-put-back` setzt es auf `true`, `download-list` blendet solche Einträge aus, `download-list --reset-placed-back` macht sie wieder sichtbar und `download-run-next` sowie `download-run --url ...` überspringen versteckte Einträge.

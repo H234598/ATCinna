@@ -906,6 +906,22 @@ for info_state_contract in \
         STATUS=1
     fi
 done
+for queue_info_contract in \
+    '_hasQueueInfoFields(item)' \
+    'Object.prototype.hasOwnProperty.call(safeItem, key)' \
+    'this._hasQueueInfoFields(safeItem)' \
+    '["Status", safeItem.status]' \
+    '["Ordner", safeItem.folder]' \
+    '["Dateiname", safeItem.download_file_name]' \
+    '["Dateinamensvorlage", safeItem.download_file_name_template]' \
+    '["Infodatei", this._yesNoInfoValue(safeItem.info_file)]' \
+    '["Fehler", safeItem.error]' \
+    '["Zurückgestellt", this._yesNoInfoValue(safeItem.placed_back)]'; do
+    if ! rg -q -F "${queue_info_contract}" "$APPLET_JS"; then
+        echo "ERROR: queue info section contract is missing: ${queue_info_contract}"
+        STATUS=1
+    fi
+done
 if ! rg -q -F '.atcinna-dark-surface' "$APPLET_DIR/stylesheet.css"; then
     echo "ERROR: stylesheet is missing atcinna-dark-surface class"
     STATUS=1

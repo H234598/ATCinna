@@ -38,6 +38,7 @@ GNOME/Cinnamon-UI-Elemente plus einen kleinen Python-Helper.
 - Website-Aktion (falls vorhanden).
 - Im Audioinformations-Block sind nicht-klickbare Zeilen über ein Untermenü **Kopieren** direkt in die Zwischenablage übernehmbar; URL und Website bleiben direkt anklickbar.
 - In der Audioinformation sind **Datum**, **Zeit**, **Dauer [min]**, **Größe [MB]**, **Neu** und **Podcast** als sichtbare Einzelzeilen sowie **URL** und **Website** als klickbare Info-Zeilen eingebaut; bei Aktivierung der Links wird der sichere `xdg-open`-Pfad verwendet.
+- Bei Queue-Einträgen zeigt die Audioinformation zusätzlich **Status**, **Ordner**, **Dateiname**, **Dateinamensvorlage**, **Infodatei**, **Fehler** und **Zurückgestellt**; normale Treffer bleiben frei von leeren Queue-Feldern.
 - Bookmarks: Einträge können pro Treffer als Bookmark gespeichert, aus den Kontexten wieder entfernt, in der Liste angezeigt und gesammelt über **Alle angelegten Bookmarks löschen** geleert werden.
 - Unterhalb der Treffer werden zusätzlich die letzten Einträge aus dem Verlauf sowie Bookmarks (je max. 5) als kompakte Untermenüs gezeigt.
 - Import/Export der History/Bookmarks: Der Helper kann ATPlayer-Textdateien (`--source`) in `history`/`bookmarks` importieren und aktuelle Stores atomar wieder als ATPlayer-Text exportieren (`--output`), inklusive Formatunterstützung für URL-only und Legacy-Zeilen mit ` |#| ` und `  |###|  `.
@@ -79,7 +80,7 @@ GNOME/Cinnamon-UI-Elemente plus einen kleinen Python-Helper.
   - mit alternativer Basis: `./scripts/install-local.sh --target-dir <pfad>`
   - im Dry-Run: `./scripts/install-local.sh --dry-run --target-dir <pfad>`
   - optionale Installvalidierung nach erfolgreichem Kopiervorgang: `./scripts/validate-installed.sh --target-dir <pfad>`
-- Paketierung (`0.3.99`): `./scripts/package.sh` erzeugt `dist/atcinna@H234598-<version>.tar.gz`.
+- Paketierung (`0.3.100`): `./scripts/package.sh` erzeugt `dist/atcinna@H234598-<version>.tar.gz`.
 - Runtime-Smoke:
   - Nicht mutierend: `./scripts/runtime-smoke.sh`
   - Temporär aktivierend (mit automatischem Zurücksetzen): `./scripts/runtime-smoke.sh --activate-temporarily`

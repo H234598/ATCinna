@@ -492,6 +492,22 @@ for info_state_contract in \
         exit 1
     fi
 done
+for queue_info_contract in \
+    '_hasQueueInfoFields(item)' \
+    'Object.prototype.hasOwnProperty.call(safeItem, key)' \
+    'this._hasQueueInfoFields(safeItem)' \
+    '["Status", safeItem.status]' \
+    '["Ordner", safeItem.folder]' \
+    '["Dateiname", safeItem.download_file_name]' \
+    '["Dateinamensvorlage", safeItem.download_file_name_template]' \
+    '["Infodatei", this._yesNoInfoValue(safeItem.info_file)]' \
+    '["Fehler", safeItem.error]' \
+    '["Zurückgestellt", this._yesNoInfoValue(safeItem.placed_back)]'; do
+    if ! rg -q -F "${queue_info_contract}" "$APPLET_JS"; then
+        echo "ERROR: installed applet queue info contract is missing: ${queue_info_contract}"
+        exit 1
+    fi
+done
 if ! rg -q -F 'const isTuple = Array.isArray(field);' "$APPLET_JS"; then
     echo "ERROR: installed applet info renderer does not support field metadata"
     exit 1

@@ -12,7 +12,7 @@
 
 ## Current Baseline
 
-- `VERSION` is `0.3.99`.
+- `VERSION` is `0.3.100`.
 - `atcinna@H234598/applet.js` provides the Cinnamon applet shell, popup search input, filter summary, refresh action, result rendering, history/bookmark sections, and play/open/download handoff.
 - `atcinna@H234598/scripts/atcinna-catalog` provides `refresh`, filtered `search`, Blacklist search modes including `blacklist-count`, direct `download`, `download-*` queue actions including targeted `download-run --url`, `download-update`, `history-*`, and `bookmark-*`.
 - `atcinna@H234598/scripts/atcinna-search-dialog`, `atcinna@H234598/scripts/atcinna-queue-edit-dialog`, `atcinna@H234598/scripts/atcinna-blacklist-dialog`, and `atcinna@H234598/scripts/atcinna-filter-profiles-dialog` provide optional external GTK dialogs used by popup actions; the primary in-popup search remains active when GTK is unavailable.
@@ -182,6 +182,12 @@
   - Wire **Downloads aktualisieren** in `atcinna@H234598/applet.js` to the reset path so the visible queue can be refreshed back into view.
   - Extend `scripts/check.sh` and `scripts/validate-installed.sh` with contract checks for the hidden queue behavior, reset path, and installed refresh wiring.
   - Update `VERSION`, `atcinna@H234598/metadata.json`, `README.md`, and `CHANGELOG.md` to `0.3.99`.
+
+- [x] **Task 100: Gate queue-specific audio info fields (0.3.100)**
+  - Add queue-only audio information rows for `status`, `folder`, `download_file_name`, `download_file_name_template`, `info_file`, `error`, and `placed_back` in `atcinna@H234598/applet.js`.
+  - Render the extra rows only when the item has queue fields, leaving normal result entries without empty queue metadata.
+  - Extend `scripts/check.sh` and `scripts/validate-installed.sh` with contract checks for the queue-field guard, labels, and field accesses.
+  - Update `VERSION`, `atcinna@H234598/metadata.json`, `README.md`, and `CHANGELOG.md` to `0.3.100`.
 
 ### Task 51: Optional SQLite Catalog Cache (0.3.51)
 

@@ -4026,6 +4026,19 @@ class ATCinnaApplet extends Applet.TextIconApplet {
         return text === "1" || text === "true" || text === "yes" || text === "ja" || text === "on" ? "Ja" : "Nein";
     }
 
+    _hasQueueInfoFields(item) {
+        const safeItem = item || {};
+        return [
+            "status",
+            "folder",
+            "download_file_name",
+            "download_file_name_template",
+            "info_file",
+            "error",
+            "placed_back"
+        ].some((key) => Object.prototype.hasOwnProperty.call(safeItem, key));
+    }
+
     _setInfoSection(item) {
         if (!this._infoSection) {
             return;
@@ -4044,6 +4057,21 @@ class ATCinnaApplet extends Applet.TextIconApplet {
             ["Neu", this._yesNoInfoValue(safeItem.is_new)],
             ["Podcast", this._yesNoInfoValue(safeItem.podcast)],
             ["Beschreibung", safeItem.description],
+        ];
+
+        if (this._hasQueueInfoFields(safeItem)) {
+            fields.push(
+                ["Status", safeItem.status],
+                ["Ordner", safeItem.folder],
+                ["Dateiname", safeItem.download_file_name],
+                ["Dateinamensvorlage", safeItem.download_file_name_template],
+                ["Infodatei", this._yesNoInfoValue(safeItem.info_file)],
+                ["Fehler", safeItem.error],
+                ["Zurückgestellt", this._yesNoInfoValue(safeItem.placed_back)]
+            );
+        }
+
+        fields.push(
             {
                 label: "URL",
                 value: safeItem.url,
@@ -4057,7 +4085,7 @@ class ATCinnaApplet extends Applet.TextIconApplet {
                 action: (value) => this._xdgOpen(value)
             },
             ["Pfad", safeItem.path]
-        ];
+        );
 
         this._renderInfoSection(fields);
     }
