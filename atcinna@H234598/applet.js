@@ -2544,6 +2544,7 @@ class ATCinnaApplet extends Applet.TextIconApplet {
 
     _runQueueRunItem(item) {
         const callback = arguments.length > 1 ? arguments[1] : null;
+        const restart = arguments.length > 2 ? arguments[2] : false;
         const url = this._normalizeQueueItemUrl(item);
         if (!url) {
             this._setStatus("Download starten fehlgeschlagen: keine URL");
@@ -2555,10 +2556,14 @@ class ATCinnaApplet extends Applet.TextIconApplet {
 
         const title = item && item.title ? item.title : "Eintrag";
         this._setStatus(`starte Download: ${title}`);
-        this._runHelper([
+        const args = [
             "download-run",
             `--url=${url}`
-        ], (status, stdout, stderr) => {
+        ];
+        if (restart) {
+            args.push("--restart");
+        }
+        this._runHelper(args, (status, stdout, stderr) => {
             if (status !== CMD_SUCCESS) {
                 this._setStatus(`download-run fehlgeschlagen: ${stderr || "unbekannter Fehler"}`);
                 this._notifyDownloadResult(title, "error", stderr || "unbekannter Fehler");
@@ -2834,10 +2839,11 @@ class ATCinnaApplet extends Applet.TextIconApplet {
             row.menu.addMenuItem(queueEntryResetSelection);
 
             const run = new PopupMenu.PopupMenuItem("Download starten");
-            if (status !== "queued") {
+            const runAllowed = (status === "queued" || status === "error" || status === "cancelled") && !item.placed_back;
+            if (!runAllowed) {
                 run.setSensitive(false);
             } else {
-                run.connect("activate", () => this._runQueueRunItem(item));
+                run.connect("activate", () => this._runQueueRunItem(item, null, status === "error" || status === "cancelled"));
             }
             row.menu.addMenuItem(run);
 
@@ -2950,7 +2956,7 @@ class ATCinnaApplet extends Applet.TextIconApplet {
         this._runQueueBatchAction(
             "Downloads starten",
             this._getSelectedQueueItems(),
-            (item, callback) => this._runQueueRunItem(item, callback)
+            (item, callback) => this._runQueueRunItem(item, callback, item.status === "error" || item.status === "cancelled")
         );
     }
 

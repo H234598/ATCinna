@@ -492,6 +492,10 @@ for helper_action in download-enqueue download-list download-run-next download-r
         STATUS=1
     fi
 done
+if ! rg -q -F -- '--restart' "$HELPER"; then
+    echo "ERROR: helper download-run restart flag is missing"
+    STATUS=1
+fi
 if ! rg -q -F -- '--reset-placed-back' "$HELPER"; then
     echo "ERROR: helper download-list reset flag is missing"
     STATUS=1
@@ -966,6 +970,14 @@ if ! rg -q -F '_runQueueRunAll()' "$APPLET_JS"; then
     echo "ERROR: applet queue run-all action handler is missing"
     STATUS=1
 fi
+if ! rg -q -F 'const runAllowed = (status === "queued" || status === "error" || status === "cancelled") && !item.placed_back;' "$APPLET_JS"; then
+    echo "ERROR: applet queue row restart sensitivity is missing"
+    STATUS=1
+fi
+if ! rg -q -F 'run.connect("activate", () => this._runQueueRunItem(item, null, status === "error" || status === "cancelled"));' "$APPLET_JS"; then
+    echo "ERROR: applet queue row restart wiring is missing"
+    STATUS=1
+fi
 if ! rg -q -F "_notifyDownloadRunAllSummary" "$APPLET_JS"; then
     echo "ERROR: applet queue run-all summary notifier is missing"
     STATUS=1
@@ -1000,6 +1012,10 @@ if ! rg -q -F '_runQueueResetSelection()' "$APPLET_JS"; then
 fi
 if ! rg -q -F '_runQueueRunSelected()' "$APPLET_JS"; then
     echo "ERROR: applet queue batch-run helper is missing"
+    STATUS=1
+fi
+if ! rg -q -F 'this._runQueueRunItem(item, callback, item.status === "error" || item.status === "cancelled")' "$APPLET_JS"; then
+    echo "ERROR: applet queue batch-run restart wiring is missing"
     STATUS=1
 fi
 if ! rg -q -F '_runQueueEditSelected()' "$APPLET_JS"; then
@@ -3205,6 +3221,101 @@ QUEUE_RUN_TARGET_NOT_QUEUED="$(python3 "$HELPER" download-run --url "$QUEUE_URL_
 if ! echo "$QUEUE_RUN_TARGET_NOT_QUEUED" | jq -e --arg two "$QUEUE_URL_TWO" '.status == "ok" and .url == $two and .state == "not-queued"' >/dev/null; then
     echo "ERROR: download-run should report not-queued for finished entry"
     echo "$QUEUE_RUN_TARGET_NOT_QUEUED"
+    exit 1
+fi
+QUEUE_RESTART_DOWNLOAD_DIR="$TMP_DIR/queue-restart-downloads"
+QUEUE_RESTART_XDG_DATA_HOME="$TMP_DIR/queue-restart-data"
+mkdir -p "$QUEUE_RESTART_DOWNLOAD_DIR" "$QUEUE_RESTART_XDG_DATA_HOME/atcinna@H234598"
+cat > "$QUEUE_RESTART_XDG_DATA_HOME/atcinna@H234598/download-queue.json" <<JSON
+[
+  {
+    "title": "Restart error item",
+    "sender": "",
+    "genre": "",
+    "topic": "",
+    "url": "$QUEUE_URL_ONE",
+    "website": "",
+    "folder": "$QUEUE_RESTART_DOWNLOAD_DIR",
+    "timestamp": 40,
+    "status": "error",
+    "path": "",
+    "error": "kaputt",
+    "placed_back": false
+  },
+  {
+    "title": "Restart cancelled item",
+    "sender": "",
+    "genre": "",
+    "topic": "",
+    "url": "$QUEUE_URL_TWO",
+    "website": "",
+    "folder": "$QUEUE_RESTART_DOWNLOAD_DIR",
+    "timestamp": 41,
+    "status": "cancelled",
+    "path": "",
+    "error": "abgebrochen",
+    "placed_back": false
+  },
+  {
+    "title": "Restart placed-back item",
+    "sender": "",
+    "genre": "",
+    "topic": "",
+    "url": "$QUEUE_URL_INFO",
+    "website": "",
+    "folder": "$QUEUE_RESTART_DOWNLOAD_DIR",
+    "timestamp": 42,
+    "status": "error",
+    "path": "",
+    "error": "zurueckgestellt",
+    "placed_back": true
+  }
+]
+JSON
+QUEUE_RESTART_ERROR_NOT_QUEUED="$(XDG_DATA_HOME="$QUEUE_RESTART_XDG_DATA_HOME" python3 "$HELPER" download-run --url "$QUEUE_URL_ONE")"
+if ! echo "$QUEUE_RESTART_ERROR_NOT_QUEUED" | jq -e --arg one "$QUEUE_URL_ONE" '.status == "ok" and .url == $one and .state == "not-queued"' >/dev/null; then
+    echo "ERROR: download-run should still reject error entry without restart"
+    echo "$QUEUE_RESTART_ERROR_NOT_QUEUED"
+    exit 1
+fi
+QUEUE_RESTART_ERROR="$(XDG_DATA_HOME="$QUEUE_RESTART_XDG_DATA_HOME" python3 "$HELPER" download-run --url "$QUEUE_URL_ONE" --restart)"
+if ! echo "$QUEUE_RESTART_ERROR" | jq -e --arg one "$QUEUE_URL_ONE" '.status == "ok" and .result.status == "finished" and .result.url == $one and (.result.path | length > 0)' >/dev/null; then
+    echo "ERROR: download-run --restart did not restart error entry"
+    echo "$QUEUE_RESTART_ERROR"
+    exit 1
+fi
+QUEUE_RESTART_ERROR_PATH="$(echo "$QUEUE_RESTART_ERROR" | jq -r '.result.path')"
+if [[ ! -f "$QUEUE_RESTART_ERROR_PATH" ]]; then
+    echo "ERROR: restarted error entry did not create output file"
+    exit 1
+fi
+QUEUE_RESTART_FINISHED_NOT_QUEUED="$(XDG_DATA_HOME="$QUEUE_RESTART_XDG_DATA_HOME" python3 "$HELPER" download-run --url "$QUEUE_URL_ONE" --restart)"
+if ! echo "$QUEUE_RESTART_FINISHED_NOT_QUEUED" | jq -e --arg one "$QUEUE_URL_ONE" '.status == "ok" and .url == $one and .state == "not-queued"' >/dev/null; then
+    echo "ERROR: download-run --restart should reject finished entry"
+    echo "$QUEUE_RESTART_FINISHED_NOT_QUEUED"
+    exit 1
+fi
+QUEUE_RESTART_CANCELLED="$(XDG_DATA_HOME="$QUEUE_RESTART_XDG_DATA_HOME" python3 "$HELPER" download-run --url "$QUEUE_URL_TWO" --restart)"
+if ! echo "$QUEUE_RESTART_CANCELLED" | jq -e --arg two "$QUEUE_URL_TWO" '.status == "ok" and .result.status == "finished" and .result.url == $two and (.result.path | length > 0)' >/dev/null; then
+    echo "ERROR: download-run --restart did not restart cancelled entry"
+    echo "$QUEUE_RESTART_CANCELLED"
+    exit 1
+fi
+QUEUE_RESTART_CANCELLED_PATH="$(echo "$QUEUE_RESTART_CANCELLED" | jq -r '.result.path')"
+if [[ ! -f "$QUEUE_RESTART_CANCELLED_PATH" ]]; then
+    echo "ERROR: restarted cancelled entry did not create output file"
+    exit 1
+fi
+QUEUE_RESTART_PLACED_BACK_NOT_QUEUED="$(XDG_DATA_HOME="$QUEUE_RESTART_XDG_DATA_HOME" python3 "$HELPER" download-run --url "$QUEUE_URL_INFO" --restart)"
+if ! echo "$QUEUE_RESTART_PLACED_BACK_NOT_QUEUED" | jq -e --arg info "$QUEUE_URL_INFO" '.status == "ok" and .url == $info and .state == "not-queued"' >/dev/null; then
+    echo "ERROR: download-run --restart should reject placed-back entry"
+    echo "$QUEUE_RESTART_PLACED_BACK_NOT_QUEUED"
+    exit 1
+fi
+QUEUE_RESTART_LIST="$(XDG_DATA_HOME="$QUEUE_RESTART_XDG_DATA_HOME" python3 "$HELPER" download-list)"
+if ! echo "$QUEUE_RESTART_LIST" | jq -e --arg one "$QUEUE_URL_ONE" --arg two "$QUEUE_URL_TWO" '.status == "ok" and (.results | map(select(.url == $one and .status == "finished" and .path != "" and .error == "" and .placed_back == false)) | length == 1) and (.results | map(select(.url == $two and .status == "finished" and .path != "" and .error == "" and .placed_back == false)) | length == 1)' >/dev/null; then
+    echo "ERROR: restart path did not persist finished state correctly"
+    echo "$QUEUE_RESTART_LIST"
     exit 1
 fi
 QUEUE_RUN_TARGET_NOT_FOUND="$(python3 "$HELPER" download-run --url "$QUEUE_URL_THREE")"

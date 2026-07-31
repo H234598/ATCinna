@@ -1,4 +1,10 @@
 # Changelog
+## 0.3.101
+
+- `download-run --url URL --restart` kann jetzt Queue-Einträge mit `status` `error` oder `cancelled` gezielt erneut starten; vor dem Lauf werden `status`, `path`, `error`, `placed_back` und `timestamp` konsistent gesetzt.
+- Die Applet-Row-Aktion **Download starten** bleibt für `queued` aktiv und startet `error`/`cancelled` Einträge mit `--restart`; markierte Fehler- und Abbruch-Einträge nutzen denselben Pfad.
+- `scripts/check.sh` und `scripts/validate-installed.sh` sichern den neuen Restart-Helper, die Row-Wiring-Regeln und die Restart-Funktionalität gegen lokale HTTP-Fixtures ab; `VERSION`, `metadata.json`, `README.md` und der Umsetzungsplan wurden auf `0.3.101` angehoben.
+
 ## 0.3.100
 
 - Die Audioinformation zeigt Queue-spezifische Zusatzfelder jetzt nur für echte Queue-Einträge: **Status**, **Ordner**, **Dateiname**, **Dateinamensvorlage**, **Infodatei**, **Fehler** und **Zurückgestellt** werden nur gerendert, wenn das Objekt entsprechende Queue-Felder besitzt.

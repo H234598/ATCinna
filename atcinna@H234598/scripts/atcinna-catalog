@@ -1946,7 +1946,7 @@ def action_download_put_back(args):
         print(json.dumps({"status": "ok", "moved": True, "url": target}))
 
 
-def _claim_queued_download(target_url=""):
+def _claim_queued_download(target_url="", allow_restart=False):
     target = _normalize_entry_value(target_url)
     with _store_lock(_queue_path()):
         entries = _load_queue()
@@ -1955,11 +1955,12 @@ def _claim_queued_download(target_url=""):
         for index, entry in enumerate(entries):
             if target and entry.get("url") != target:
                 continue
-            if entry.get("status") == "queued":
-                if entry.get("placed_back"):
-                    if target:
-                        matching_not_queued = True
-                    continue
+            status = entry.get("status")
+            placed_back = bool(entry.get("placed_back"))
+            if status == "queued" and not placed_back:
+                queue_index = index
+                break
+            if allow_restart and status in ("error", "cancelled") and not placed_back:
                 queue_index = index
                 break
             if target:
@@ -1975,6 +1976,7 @@ def _claim_queued_download(target_url=""):
         entry["timestamp"] = int(time.time())
         entry["path"] = ""
         entry["error"] = ""
+        entry["placed_back"] = False
         entries[queue_index] = entry
         _store_queue(entries)
         return entry, "running"
@@ -2049,7 +2051,7 @@ def action_download_run_next(args):
 def action_download_run(args):
     _validate_and_normalize_url("url", args.url)
     target = _normalize_entry_value(args.url)
-    entry, state = _claim_queued_download(target)
+    entry, state = _claim_queued_download(target, getattr(args, "restart", False))
     if entry is None:
         print(json.dumps({"status": "ok", "state": state, "url": target}))
         return
@@ -2835,6 +2837,7 @@ def parse_args():
     sub.add_parser("download-run-next", help="Run next queued download")
     download_run = sub.add_parser("download-run", help="Run queued download by URL")
     download_run.add_argument("--url", required=True, help="Media URL")
+    download_run.add_argument("--restart", action="store_true", default=False, help="Restart errored or cancelled downloads")
 
     download_cancel = sub.add_parser("download-cancel", help="Cancel queued/running queue entry")
     download_cancel.add_argument("--url", default="", help="Media URL")
