@@ -1,6 +1,9 @@
 # Changelog
 ## 0.3.101
 
+- Offene Treffer-, Queue-, Fehler-, Verlaufs- und Bookmark-Untermenüs behalten ihre vollständigen Actor-Bäume über Datenwechsel hinweg; Labels, Sichtbarkeit, Sensitivität und Aktionen werden anhand der aktuellen Poolzeile aktualisiert.
+- Helper und Dialoge besitzen jetzt bis zum tatsächlichen Async-Finish ein gemeinsames Operationobjekt aus Prozess, `Gio.Cancellable`, Kanal und Generation. Applet- und geerbtes Cinnamon-Kontextmenü werden beim Teardown modal entgrabbt und bei Cleanupfehlern erneut versucht.
+- `download-list --reset-placed-back` hält sein vollständiges Read-Modify-Write unter dem Queue-Lock; ein deterministisch koordinierter Race-Test schützt konkurrierende Writer vor Lost Updates.
 - `download-run --url URL --restart` kann jetzt Queue-Einträge mit `status` `error` oder `cancelled` gezielt erneut starten; vor dem Lauf werden `status`, `path`, `error`, `placed_back` und `timestamp` konsistent gesetzt.
 - Die Applet-Row-Aktion **Download starten** bleibt für `queued` aktiv und startet `error`/`cancelled` Einträge mit `--restart`; markierte Fehler- und Abbruch-Einträge nutzen denselben Pfad.
 - `scripts/check.sh` und `scripts/validate-installed.sh` sichern den neuen Restart-Helper, die Row-Wiring-Regeln und die Restart-Funktionalität gegen lokale HTTP-Fixtures ab; `VERSION`, `metadata.json`, `README.md` und der Umsetzungsplan wurden auf `0.3.101` angehoben.

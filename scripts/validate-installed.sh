@@ -583,7 +583,7 @@ if rg -q '_addFilterActions' "$APPLET_JS"; then
             exit 1
         fi
     done
-    if ! rg -q -F '_applyFilterSettings("theme-title-filter", topic || title' "$APPLET_JS"; then
+    if ! rg -q -F '_applyFilterSettings("theme-title-filter", currentValue("topic") || currentValue("title")' "$APPLET_JS"; then
         echo "ERROR: installed applet filter wiring is missing theme-title OR title action"
         exit 1
     fi
@@ -591,7 +591,7 @@ if rg -q '_addFilterActions' "$APPLET_JS"; then
         echo "ERROR: installed applet theme-title filter status metadata is missing"
         exit 1
     fi
-    if ! rg -q -F '_applyFilterSettings("somewhere-filter", title || topic || genre || date || description' "$APPLET_JS"; then
+    if ! rg -q -F 'const value = currentValue("title") || currentValue("topic") || currentValue("genre") || currentValue("date") || currentValue("description");' "$APPLET_JS"; then
         echo "ERROR: installed applet filter wiring is missing somewhere-filter title || topic || genre || date || description"
         exit 1
     fi

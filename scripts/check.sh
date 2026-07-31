@@ -1150,11 +1150,11 @@ if [ "$FILTER_ACTION_CALLS" -lt 3 ]; then
     echo "ERROR: applet filter actions are not wired into all expected render paths"
     STATUS=1
 fi
-if ! rg -q -F '_applyFilterSettings("sender-filter", sender' "$APPLET_JS"; then
+if ! rg -q -F '_applyFilterSettings("sender-filter", currentValue("sender")' "$APPLET_JS"; then
     echo "ERROR: applet filter wiring does not map sender to sender-filter"
     STATUS=1
 fi
-if ! rg -q -F '_applyFilterSettings("title-filter", title' "$APPLET_JS"; then
+if ! rg -q -F '_applyFilterSettings("title-filter", currentValue("title")' "$APPLET_JS"; then
     echo "ERROR: applet filter wiring does not map title to title-filter"
     STATUS=1
 fi
@@ -1250,7 +1250,7 @@ for handler_name, label in item_checks.items():
             raise SystemExit(1)
 
 match = re.search(
-    r'nach Sender, und Titel filtern[\s\S]*?_applyFilterSettings\("sender-filter",\s*sender[\s\S]*?"title-filter",\s*title',
+    r'nach Sender, und Titel filtern[\s\S]*?_applyFilterSettings\("sender-filter",\s*currentValue\("sender"\)[\s\S]*?"title-filter",\s*currentValue\("title"\)',
     source,
 )
 if not match:
@@ -1258,7 +1258,7 @@ if not match:
     raise SystemExit(1)
 
 match = re.search(
-    r'nach Thema oder Titel filtern[\s\S]*?_applyFilterSettings\("theme-title-filter",\s*topic\s*\|\|\s*title,\s*\{[\s\S]*?status:\s*"Thema oder Titel"',
+    r'nach Thema oder Titel filtern[\s\S]*?_applyFilterSettings\("theme-title-filter",\s*currentValue\("topic"\)\s*\|\|\s*currentValue\("title"\),\s*\{[\s\S]*?status:\s*"Thema oder Titel"',
     source,
 )
 if not match:
@@ -1266,7 +1266,7 @@ if not match:
     raise SystemExit(1)
 
 match = re.search(
-    r'nach Irgendwo filtern[\s\S]*?_applyFilterSettings\("somewhere-filter",\s*title\s*\|\|\s*topic\s*\|\|\s*genre\s*\|\|\s*date\s*\|\|\s*description,\s*\{[\s\S]*?status:\s*"Irgendwo"',
+    r'nach Irgendwo filtern[\s\S]*?const value = currentValue\("title"\)\s*\|\|\s*currentValue\("topic"\)\s*\|\|\s*currentValue\("genre"\)\s*\|\|\s*currentValue\("date"\)\s*\|\|\s*currentValue\("description"\);[\s\S]*?_applyFilterSettings\("somewhere-filter",\s*value,\s*\{[\s\S]*?status:\s*"Irgendwo"',
     source,
 )
 if not match:
