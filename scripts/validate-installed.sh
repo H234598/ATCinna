@@ -516,7 +516,7 @@ if ! rg -q -F 'const itemLabel = `${label}: ${this._shortText(value)}`;' "$APPLE
     echo "ERROR: installed applet info section should use a shared label for non-clickable submenus"
     exit 1
 fi
-if ! rg -q -F 'const itemRow = new PopupMenu.PopupSubMenuMenuItem(itemLabel);' "$APPLET_JS"; then
+if ! rg -q -F 'itemRow = new PopupMenu.PopupSubMenuMenuItem("");' "$APPLET_JS"; then
     echo "ERROR: installed applet info section should render non-clickable rows as submenus"
     exit 1
 fi
@@ -528,7 +528,7 @@ if ! rg -q -F 'copyItem.connect("activate", () => {' "$APPLET_JS"; then
     echo "ERROR: installed applet info section Kopieren menu item must have activate handler"
     exit 1
 fi
-if ! rg -q -F 'this._copyToClipboard(value, "Kopieren");' "$APPLET_JS"; then
+if ! rg -q -F 'this._copyToClipboard(current.value, "Kopieren");' "$APPLET_JS"; then
     echo "ERROR: installed applet info section Kopieren action must call _copyToClipboard"
     exit 1
 fi
@@ -557,8 +557,8 @@ for applet_bookmark_ui_contract in \
     'active.push("nur Bookmarks");' \
     '["Nur Bookmarks", "nein"]' \
     'const addBookmark = new PopupMenu.PopupMenuItem("Neue Bookmarks anlegen");' \
-    'const heading = new PopupMenu.PopupMenuItem("Bookmarks");' \
-    'const empty = new PopupMenu.PopupMenuItem("keine Bookmarks");'; do
+    'this._createSectionHeading(this._favoritesSection, "Bookmarks")' \
+    'this._createSectionStatus(this._favoritesSection, "keine Bookmarks")'; do
     if ! rg -q -F "${applet_bookmark_ui_contract}" "$APPLET_JS"; then
         echo "ERROR: installed applet bookmark UI wording contract is missing: ${applet_bookmark_ui_contract}"
         exit 1
@@ -583,7 +583,7 @@ if rg -q '_addFilterActions' "$APPLET_JS"; then
             exit 1
         fi
     done
-    if ! rg -q -F '_applyFilterSettings("theme-title-filter", topic || title' "$APPLET_JS"; then
+    if ! rg -q -F '_applyFilterSettings("theme-title-filter", currentValue("topic") || currentValue("title")' "$APPLET_JS"; then
         echo "ERROR: installed applet filter wiring is missing theme-title OR title action"
         exit 1
     fi
@@ -591,7 +591,7 @@ if rg -q '_addFilterActions' "$APPLET_JS"; then
         echo "ERROR: installed applet theme-title filter status metadata is missing"
         exit 1
     fi
-    if ! rg -q -F '_applyFilterSettings("somewhere-filter", title || topic || genre || date || description' "$APPLET_JS"; then
+    if ! rg -q -F 'const value = currentValue("title") || currentValue("topic") || currentValue("genre") || currentValue("date") || currentValue("description");' "$APPLET_JS"; then
         echo "ERROR: installed applet filter wiring is missing somewhere-filter title || topic || genre || date || description"
         exit 1
     fi
@@ -819,7 +819,7 @@ for applet_label in "Downloadfehler anzeigen" "Downloadfehler löschen" "Downloa
         exit 1
     fi
 done
-for applet_download_error_detail in 'new PopupMenu.PopupMenuItem("Keine Fehler")' "new PopupMenu.PopupMenuItem(\`Titel: \${this._shortText(title)}\`)" "new PopupMenu.PopupMenuItem(\`Programmausgabe: \${this._shortText(item.error_stream)}\`)"; do
+for applet_download_error_detail in 'this._createSectionStatus(this._downloadErrorSection, "Keine Fehler")' '["Titel", item.title || "Eintrag"]' '["Programmausgabe", item.error_stream]'; do
     if ! rg -q -F "${applet_download_error_detail}" "$APPLET_JS"; then
         echo "ERROR: installed download error detail label is missing: ${applet_download_error_detail}"
         exit 1
@@ -995,6 +995,18 @@ for applet_symbol in "_runQueuePlaySelected" "_runQueueOpenStoredSelected" "_run
         exit 1
     fi
 done
+if ! rg -q -F 'const runAllowed = (status === "queued" || status === "error" || status === "cancelled") && !item.placed_back;' "$APPLET_JS"; then
+    echo "ERROR: installed applet queue row restart sensitivity is missing"
+    exit 1
+fi
+if ! rg -q -F 'const current = row._atcinnaData;' "$APPLET_JS" || ! rg -q -F 'this._runQueueRunItem(current, null, currentStatus === "error" || currentStatus === "cancelled");' "$APPLET_JS"; then
+    echo "ERROR: installed applet queue row restart wiring does not use current pooled row data"
+    exit 1
+fi
+if ! rg -q -F 'this._runQueueRunItem(item, callback, item.status === "error" || item.status === "cancelled")' "$APPLET_JS"; then
+    echo "ERROR: installed applet queue batch-run restart wiring is missing"
+    exit 1
+fi
 for applet_label in "Abspielen" "Speichern" "Filminformation anzeigen"; do
     if ! rg -q -F "${applet_label}" "$APPLET_JS"; then
         echo "ERROR: installed applet label is missing: ${applet_label}"
@@ -1015,6 +1027,10 @@ if ! python3 "$HELPER" --help >"$TMP_DIR/help.out" 2>&1; then
 fi
 if ! rg -q -F '"download-run"' "$HELPER"; then
     echo "ERROR: installed helper action is missing: download-run"
+    exit 1
+fi
+if ! rg -q -F -- '--restart' "$HELPER"; then
+    echo "ERROR: installed helper download-run restart flag is missing"
     exit 1
 fi
 for helper_action in "download-error-list" "download-error-clear" "download-folder-history-list" "download-folder-history-clear" "blacklist-count" "filter-profile-get" "filter-profile-rename" "filter-profile-remove" "filter-profile-clear" "filter-profile-sort" "filter-profile-reset"; do
@@ -1522,6 +1538,137 @@ INST_BOOKMARK_EXPORT="$(python3 "$HELPER" atplayer-history-export --output "$TMP
 if ! echo "$INST_BOOKMARK_EXPORT" | jq -e '.status == "ok" and .target == "bookmarks" and .exported == 2' >/dev/null; then
     echo "ERROR: installed bookmark export should include imported entries"
     echo "$INST_BOOKMARK_EXPORT"
+    exit 1
+fi
+
+RESTART_QUEUE_DOWNLOAD_DIR="$TMP_DIR/installed-queue-restart-downloads"
+RESTART_QUEUE_HTTP_DIR="$TMP_DIR/installed-queue-restart-http"
+RESTART_QUEUE_XDG_DATA_HOME="$TMP_DIR/installed-queue-restart-data"
+mkdir -p "$RESTART_QUEUE_DOWNLOAD_DIR" "$RESTART_QUEUE_HTTP_DIR" "$RESTART_QUEUE_XDG_DATA_HOME/atcinna@H234598"
+printf 'restart error fixture\n' > "$RESTART_QUEUE_HTTP_DIR/error.mp3"
+printf 'restart cancelled fixture\n' > "$RESTART_QUEUE_HTTP_DIR/cancelled.mp3"
+printf 'restart placed-back fixture\n' > "$RESTART_QUEUE_HTTP_DIR/placed-back.mp3"
+python3 - "$RESTART_QUEUE_HTTP_DIR" "$TMP_DIR/installed-queue-restart.port" >"$TMP_DIR/installed-queue-restart.log" 2>&1 <<'PY' &
+import functools
+import http.server
+import socketserver
+import sys
+
+directory = sys.argv[1]
+port_file = sys.argv[2]
+handler = functools.partial(http.server.SimpleHTTPRequestHandler, directory=directory)
+
+with socketserver.TCPServer(("127.0.0.1", 0), handler) as httpd:
+    with open(port_file, "w", encoding="utf-8") as handle:
+        handle.write(str(httpd.server_address[1]))
+    httpd.serve_forever()
+PY
+RESTART_QUEUE_SERVER_PID=$!
+cleanup_restart_queue_server() {
+    if kill -0 "$RESTART_QUEUE_SERVER_PID" >/dev/null 2>&1; then
+        kill "$RESTART_QUEUE_SERVER_PID" >/dev/null 2>&1 || true
+        wait "$RESTART_QUEUE_SERVER_PID" >/dev/null 2>&1 || true
+    fi
+}
+trap 'cleanup_restart_queue_server; cleanup' EXIT
+RESTART_QUEUE_HTTP_PORT=""
+for _ in $(seq 1 50); do
+    if [[ -f "$TMP_DIR/installed-queue-restart.port" ]]; then
+        RESTART_QUEUE_HTTP_PORT="$(cat "$TMP_DIR/installed-queue-restart.port")"
+    fi
+    if [[ -n "$RESTART_QUEUE_HTTP_PORT" ]]; then
+        break
+    fi
+    sleep 0.1
+done
+if [[ -z "$RESTART_QUEUE_HTTP_PORT" ]]; then
+    echo "ERROR: installed restart queue HTTP server did not start"
+    cat "$TMP_DIR/installed-queue-restart.log"
+    exit 1
+fi
+RESTART_QUEUE_ERROR_URL="http://127.0.0.1:${RESTART_QUEUE_HTTP_PORT}/error.mp3"
+RESTART_QUEUE_CANCELLED_URL="http://127.0.0.1:${RESTART_QUEUE_HTTP_PORT}/cancelled.mp3"
+RESTART_QUEUE_PLACED_BACK_URL="http://127.0.0.1:${RESTART_QUEUE_HTTP_PORT}/placed-back.mp3"
+cat > "$RESTART_QUEUE_XDG_DATA_HOME/atcinna@H234598/download-queue.json" <<JSON
+[
+  {
+    "title": "Installed restart error",
+    "sender": "",
+    "genre": "",
+    "topic": "",
+    "url": "$RESTART_QUEUE_ERROR_URL",
+    "website": "",
+    "folder": "$RESTART_QUEUE_DOWNLOAD_DIR",
+    "timestamp": 50,
+    "status": "error",
+    "path": "",
+    "error": "kaputt",
+    "placed_back": false
+  },
+  {
+    "title": "Installed restart cancelled",
+    "sender": "",
+    "genre": "",
+    "topic": "",
+    "url": "$RESTART_QUEUE_CANCELLED_URL",
+    "website": "",
+    "folder": "$RESTART_QUEUE_DOWNLOAD_DIR",
+    "timestamp": 51,
+    "status": "cancelled",
+    "path": "",
+    "error": "abgebrochen",
+    "placed_back": false
+  },
+  {
+    "title": "Installed restart placed-back",
+    "sender": "",
+    "genre": "",
+    "topic": "",
+    "url": "$RESTART_QUEUE_PLACED_BACK_URL",
+    "website": "",
+    "folder": "$RESTART_QUEUE_DOWNLOAD_DIR",
+    "timestamp": 52,
+    "status": "error",
+    "path": "",
+    "error": "zurueckgestellt",
+    "placed_back": true
+  }
+]
+JSON
+INST_RESTART_NO_RESTART="$(XDG_DATA_HOME="$RESTART_QUEUE_XDG_DATA_HOME" python3 "$HELPER" download-run --url "$RESTART_QUEUE_ERROR_URL")"
+if ! echo "$INST_RESTART_NO_RESTART" | jq -e --arg url "$RESTART_QUEUE_ERROR_URL" '.status == "ok" and .url == $url and .state == "not-queued"' >/dev/null; then
+    echo "ERROR: installed helper download-run should reject error entry without restart"
+    echo "$INST_RESTART_NO_RESTART"
+    exit 1
+fi
+INST_RESTART_ERROR="$(XDG_DATA_HOME="$RESTART_QUEUE_XDG_DATA_HOME" python3 "$HELPER" download-run --url "$RESTART_QUEUE_ERROR_URL" --restart)"
+if ! echo "$INST_RESTART_ERROR" | jq -e --arg url "$RESTART_QUEUE_ERROR_URL" '.status == "ok" and .result.status == "finished" and .result.url == $url and (.result.path | length > 0)' >/dev/null; then
+    echo "ERROR: installed helper download-run --restart did not restart error entry"
+    echo "$INST_RESTART_ERROR"
+    exit 1
+fi
+INST_RESTART_FINISHED="$(XDG_DATA_HOME="$RESTART_QUEUE_XDG_DATA_HOME" python3 "$HELPER" download-run --url "$RESTART_QUEUE_ERROR_URL" --restart)"
+if ! echo "$INST_RESTART_FINISHED" | jq -e --arg url "$RESTART_QUEUE_ERROR_URL" '.status == "ok" and .url == $url and .state == "not-queued"' >/dev/null; then
+    echo "ERROR: installed helper download-run --restart should reject finished entry"
+    echo "$INST_RESTART_FINISHED"
+    exit 1
+fi
+INST_RESTART_CANCELLED="$(XDG_DATA_HOME="$RESTART_QUEUE_XDG_DATA_HOME" python3 "$HELPER" download-run --url "$RESTART_QUEUE_CANCELLED_URL" --restart)"
+if ! echo "$INST_RESTART_CANCELLED" | jq -e --arg url "$RESTART_QUEUE_CANCELLED_URL" '.status == "ok" and .result.status == "finished" and .result.url == $url and (.result.path | length > 0)' >/dev/null; then
+    echo "ERROR: installed helper download-run --restart did not restart cancelled entry"
+    echo "$INST_RESTART_CANCELLED"
+    exit 1
+fi
+INST_RESTART_PLACED_BACK="$(XDG_DATA_HOME="$RESTART_QUEUE_XDG_DATA_HOME" python3 "$HELPER" download-run --url "$RESTART_QUEUE_PLACED_BACK_URL" --restart)"
+if ! echo "$INST_RESTART_PLACED_BACK" | jq -e --arg url "$RESTART_QUEUE_PLACED_BACK_URL" '.status == "ok" and .url == $url and .state == "not-queued"' >/dev/null; then
+    echo "ERROR: installed helper download-run --restart should reject placed-back entry"
+    echo "$INST_RESTART_PLACED_BACK"
+    exit 1
+fi
+INST_RESTART_LIST="$(XDG_DATA_HOME="$RESTART_QUEUE_XDG_DATA_HOME" python3 "$HELPER" download-list)"
+if ! echo "$INST_RESTART_LIST" | jq -e --arg error "$RESTART_QUEUE_ERROR_URL" --arg cancelled "$RESTART_QUEUE_CANCELLED_URL" '.status == "ok" and (.results | map(select(.url == $error and .status == "finished" and .path != "" and .error == "" and .placed_back == false)) | length == 1) and (.results | map(select(.url == $cancelled and .status == "finished" and .path != "" and .error == "" and .placed_back == false)) | length == 1)' >/dev/null; then
+    echo "ERROR: installed restart queue state did not persist correctly"
+    echo "$INST_RESTART_LIST"
     exit 1
 fi
 

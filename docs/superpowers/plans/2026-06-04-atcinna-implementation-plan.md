@@ -12,13 +12,19 @@
 
 ## Current Baseline
 
-- `VERSION` is `0.3.100`.
+- `VERSION` is `0.3.101`.
 - `atcinna@H234598/applet.js` provides the Cinnamon applet shell, popup search input, filter summary, refresh action, result rendering, history/bookmark sections, and play/open/download handoff.
-- `atcinna@H234598/scripts/atcinna-catalog` provides `refresh`, filtered `search`, Blacklist search modes including `blacklist-count`, direct `download`, `download-*` queue actions including targeted `download-run --url`, `download-update`, `history-*`, and `bookmark-*`.
+- `atcinna@H234598/scripts/atcinna-catalog` provides `refresh`, filtered `search`, Blacklist search modes including `blacklist-count`, direct `download`, `download-*` queue actions including targeted `download-run --url` and restartable `download-run --url --restart`, `download-update`, `history-*`, and `bookmark-*`.
 - `atcinna@H234598/scripts/atcinna-search-dialog`, `atcinna@H234598/scripts/atcinna-queue-edit-dialog`, `atcinna@H234598/scripts/atcinna-blacklist-dialog`, and `atcinna@H234598/scripts/atcinna-filter-profiles-dialog` provide optional external GTK dialogs used by popup actions; the primary in-popup search remains active when GTK is unavailable.
 - `scripts/check.sh` is the local quality gate and includes a non-mutating installed-tree validation selftest.
 
 ### Quick Follow-up
+
+- [x] **Task 101: Add targeted restart for errored/cancelled queue entries (0.3.101)**
+  - Extend `download-run --url URL` with `--restart` so `error` and `cancelled` queue entries can be started again without reopening `finished` or `placed_back` entries.
+  - Let the visible queue row action **Download starten** stay active for `queued`, `error`, and `cancelled` entries and pass `--restart` for the restart cases; selected/batch queue starts reuse the same path.
+  - Extend `scripts/check.sh` and `scripts/validate-installed.sh` with helper, row wiring, and local HTTP fixture coverage.
+  - Update `VERSION`, `metadata.json`, `README.md`, and `CHANGELOG.md` to `0.3.101`.
 
 - [x] **Task 8: Add settings launcher in applet menu**
   - Add a menu item **Einstellungen** in `atcinna@H234598/applet.js`.

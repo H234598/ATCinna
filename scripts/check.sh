@@ -492,6 +492,10 @@ for helper_action in download-enqueue download-list download-run-next download-r
         STATUS=1
     fi
 done
+if ! rg -q -F -- '--restart' "$HELPER"; then
+    echo "ERROR: helper download-run restart flag is missing"
+    STATUS=1
+fi
 if ! rg -q -F -- '--reset-placed-back' "$HELPER"; then
     echo "ERROR: helper download-list reset flag is missing"
     STATUS=1
@@ -792,8 +796,8 @@ for bookmark_ui_contract in \
     'active.push("nur Bookmarks");' \
     '["Nur Bookmarks", "nein"]' \
     'const addBookmark = new PopupMenu.PopupMenuItem("Neue Bookmarks anlegen");' \
-    'const heading = new PopupMenu.PopupMenuItem("Bookmarks");' \
-    'const empty = new PopupMenu.PopupMenuItem("keine Bookmarks");'; do
+    'this._createSectionHeading(this._favoritesSection, "Bookmarks")' \
+    'this._createSectionStatus(this._favoritesSection, "keine Bookmarks")'; do
     if ! rg -q -F "${bookmark_ui_contract}" "$APPLET_JS"; then
         echo "ERROR: applet bookmark UI wording contract is missing: ${bookmark_ui_contract}"
         STATUS=1
@@ -938,8 +942,8 @@ if ! rg -q -F 'const itemLabel = `${label}: ${this._shortText(value)}`;' "$APPLE
     echo "ERROR: info section should use shared label text for non-clickable submenu rows"
     STATUS=1
 fi
-if ! rg -q -F 'const itemRow = new PopupMenu.PopupSubMenuMenuItem(itemLabel);' "$APPLET_JS"; then
-    echo "ERROR: info section should render non-clickable rows with visible submenu"
+if ! rg -q -F 'itemRow = new PopupMenu.PopupSubMenuMenuItem("");' "$APPLET_JS"; then
+    echo "ERROR: info section should use persistent non-clickable submenu rows"
     STATUS=1
 fi
 if ! rg -q -F 'const copyItem = new PopupMenu.PopupMenuItem("Kopieren");' "$APPLET_JS"; then
@@ -950,8 +954,8 @@ if ! rg -q -F 'copyItem.connect("activate", () => {' "$APPLET_JS"; then
     echo "ERROR: info section Kopieren item is missing activate handler"
     STATUS=1
 fi
-if ! rg -q -F 'this._copyToClipboard(value, "Kopieren");' "$APPLET_JS"; then
-    echo "ERROR: info section Kopieren action is not wired to clipboard helper"
+if ! rg -q -F 'this._copyToClipboard(current.value, "Kopieren");' "$APPLET_JS"; then
+    echo "ERROR: persistent info section Kopieren action is not wired to current row data"
     STATUS=1
 fi
 if ! rg -q -F "_copyToClipboard" "$APPLET_JS"; then
@@ -964,6 +968,14 @@ if ! rg -q -F '_queueFolderCandidate(item)' "$APPLET_JS"; then
 fi
 if ! rg -q -F '_runQueueRunAll()' "$APPLET_JS"; then
     echo "ERROR: applet queue run-all action handler is missing"
+    STATUS=1
+fi
+if ! rg -q -F 'const runAllowed = (status === "queued" || status === "error" || status === "cancelled") && !item.placed_back;' "$APPLET_JS"; then
+    echo "ERROR: applet queue row restart sensitivity is missing"
+    STATUS=1
+fi
+if ! rg -q -F 'const current = row._atcinnaData;' "$APPLET_JS" || ! rg -q -F 'this._runQueueRunItem(current, null, currentStatus === "error" || currentStatus === "cancelled");' "$APPLET_JS"; then
+    echo "ERROR: applet queue row restart wiring does not use current pooled row data"
     STATUS=1
 fi
 if ! rg -q -F "_notifyDownloadRunAllSummary" "$APPLET_JS"; then
@@ -1000,6 +1012,10 @@ if ! rg -q -F '_runQueueResetSelection()' "$APPLET_JS"; then
 fi
 if ! rg -q -F '_runQueueRunSelected()' "$APPLET_JS"; then
     echo "ERROR: applet queue batch-run helper is missing"
+    STATUS=1
+fi
+if ! rg -q -F 'this._runQueueRunItem(item, callback, item.status === "error" || item.status === "cancelled")' "$APPLET_JS"; then
+    echo "ERROR: applet queue batch-run restart wiring is missing"
     STATUS=1
 fi
 if ! rg -q -F '_runQueueEditSelected()' "$APPLET_JS"; then
@@ -1134,11 +1150,11 @@ if [ "$FILTER_ACTION_CALLS" -lt 3 ]; then
     echo "ERROR: applet filter actions are not wired into all expected render paths"
     STATUS=1
 fi
-if ! rg -q -F '_applyFilterSettings("sender-filter", sender' "$APPLET_JS"; then
+if ! rg -q -F '_applyFilterSettings("sender-filter", currentValue("sender")' "$APPLET_JS"; then
     echo "ERROR: applet filter wiring does not map sender to sender-filter"
     STATUS=1
 fi
-if ! rg -q -F '_applyFilterSettings("title-filter", title' "$APPLET_JS"; then
+if ! rg -q -F '_applyFilterSettings("title-filter", currentValue("title")' "$APPLET_JS"; then
     echo "ERROR: applet filter wiring does not map title to title-filter"
     STATUS=1
 fi
@@ -1234,7 +1250,7 @@ for handler_name, label in item_checks.items():
             raise SystemExit(1)
 
 match = re.search(
-    r'nach Sender, und Titel filtern[\s\S]*?_applyFilterSettings\("sender-filter",\s*sender[\s\S]*?"title-filter",\s*title',
+    r'nach Sender, und Titel filtern[\s\S]*?_applyFilterSettings\("sender-filter",\s*currentValue\("sender"\)[\s\S]*?"title-filter",\s*currentValue\("title"\)',
     source,
 )
 if not match:
@@ -1242,7 +1258,7 @@ if not match:
     raise SystemExit(1)
 
 match = re.search(
-    r'nach Thema oder Titel filtern[\s\S]*?_applyFilterSettings\("theme-title-filter",\s*topic\s*\|\|\s*title,\s*\{[\s\S]*?status:\s*"Thema oder Titel"',
+    r'nach Thema oder Titel filtern[\s\S]*?_applyFilterSettings\("theme-title-filter",\s*currentValue\("topic"\)\s*\|\|\s*currentValue\("title"\),\s*\{[\s\S]*?status:\s*"Thema oder Titel"',
     source,
 )
 if not match:
@@ -1250,7 +1266,7 @@ if not match:
     raise SystemExit(1)
 
 match = re.search(
-    r'nach Irgendwo filtern[\s\S]*?_applyFilterSettings\("somewhere-filter",\s*title\s*\|\|\s*topic\s*\|\|\s*genre\s*\|\|\s*date\s*\|\|\s*description,\s*\{[\s\S]*?status:\s*"Irgendwo"',
+    r'nach Irgendwo filtern[\s\S]*?const value = currentValue\("title"\)\s*\|\|\s*currentValue\("topic"\)\s*\|\|\s*currentValue\("genre"\)\s*\|\|\s*currentValue\("date"\)\s*\|\|\s*currentValue\("description"\);[\s\S]*?_applyFilterSettings\("somewhere-filter",\s*value,\s*\{[\s\S]*?status:\s*"Irgendwo"',
     source,
 )
 if not match:
@@ -1303,7 +1319,7 @@ for applet_label in "Downloadfehler anzeigen" "Downloadfehler löschen" "Downloa
         STATUS=1
     fi
 done
-for applet_download_error_detail in 'new PopupMenu.PopupMenuItem("Keine Fehler")' "new PopupMenu.PopupMenuItem(\`Titel: \${this._shortText(title)}\`)" "new PopupMenu.PopupMenuItem(\`Programmausgabe: \${this._shortText(item.error_stream)}\`)"; do
+for applet_download_error_detail in 'this._createSectionStatus(this._downloadErrorSection, "Keine Fehler")' '["Titel", item.title || "Eintrag"]' '["Programmausgabe", item.error_stream]'; do
     if ! rg -q -F "${applet_download_error_detail}" "$APPLET_JS"; then
         echo "ERROR: download error detail label is missing: ${applet_download_error_detail}"
         STATUS=1
@@ -1541,6 +1557,14 @@ PY
 fi
 
 node --check "$APPLET_JS" >/dev/null
+if ! node "$SCRIPT_DIR/../tests/applet_runtime.test.js"; then
+    echo "ERROR: applet runtime stability tests failed"
+    STATUS=1
+fi
+if ! python3 -m unittest "$SCRIPT_DIR/../tests/test_queue_reset_lock.py"; then
+    echo "ERROR: queue reset locking test failed"
+    STATUS=1
+fi
 
 if ! python3 -m py_compile "$HELPER"; then
     echo "ERROR: py_compile failed for helper"
@@ -3205,6 +3229,101 @@ QUEUE_RUN_TARGET_NOT_QUEUED="$(python3 "$HELPER" download-run --url "$QUEUE_URL_
 if ! echo "$QUEUE_RUN_TARGET_NOT_QUEUED" | jq -e --arg two "$QUEUE_URL_TWO" '.status == "ok" and .url == $two and .state == "not-queued"' >/dev/null; then
     echo "ERROR: download-run should report not-queued for finished entry"
     echo "$QUEUE_RUN_TARGET_NOT_QUEUED"
+    exit 1
+fi
+QUEUE_RESTART_DOWNLOAD_DIR="$TMP_DIR/queue-restart-downloads"
+QUEUE_RESTART_XDG_DATA_HOME="$TMP_DIR/queue-restart-data"
+mkdir -p "$QUEUE_RESTART_DOWNLOAD_DIR" "$QUEUE_RESTART_XDG_DATA_HOME/atcinna@H234598"
+cat > "$QUEUE_RESTART_XDG_DATA_HOME/atcinna@H234598/download-queue.json" <<JSON
+[
+  {
+    "title": "Restart error item",
+    "sender": "",
+    "genre": "",
+    "topic": "",
+    "url": "$QUEUE_URL_ONE",
+    "website": "",
+    "folder": "$QUEUE_RESTART_DOWNLOAD_DIR",
+    "timestamp": 40,
+    "status": "error",
+    "path": "",
+    "error": "kaputt",
+    "placed_back": false
+  },
+  {
+    "title": "Restart cancelled item",
+    "sender": "",
+    "genre": "",
+    "topic": "",
+    "url": "$QUEUE_URL_TWO",
+    "website": "",
+    "folder": "$QUEUE_RESTART_DOWNLOAD_DIR",
+    "timestamp": 41,
+    "status": "cancelled",
+    "path": "",
+    "error": "abgebrochen",
+    "placed_back": false
+  },
+  {
+    "title": "Restart placed-back item",
+    "sender": "",
+    "genre": "",
+    "topic": "",
+    "url": "$QUEUE_URL_INFO",
+    "website": "",
+    "folder": "$QUEUE_RESTART_DOWNLOAD_DIR",
+    "timestamp": 42,
+    "status": "error",
+    "path": "",
+    "error": "zurueckgestellt",
+    "placed_back": true
+  }
+]
+JSON
+QUEUE_RESTART_ERROR_NOT_QUEUED="$(XDG_DATA_HOME="$QUEUE_RESTART_XDG_DATA_HOME" python3 "$HELPER" download-run --url "$QUEUE_URL_ONE")"
+if ! echo "$QUEUE_RESTART_ERROR_NOT_QUEUED" | jq -e --arg one "$QUEUE_URL_ONE" '.status == "ok" and .url == $one and .state == "not-queued"' >/dev/null; then
+    echo "ERROR: download-run should still reject error entry without restart"
+    echo "$QUEUE_RESTART_ERROR_NOT_QUEUED"
+    exit 1
+fi
+QUEUE_RESTART_ERROR="$(XDG_DATA_HOME="$QUEUE_RESTART_XDG_DATA_HOME" python3 "$HELPER" download-run --url "$QUEUE_URL_ONE" --restart)"
+if ! echo "$QUEUE_RESTART_ERROR" | jq -e --arg one "$QUEUE_URL_ONE" '.status == "ok" and .result.status == "finished" and .result.url == $one and (.result.path | length > 0)' >/dev/null; then
+    echo "ERROR: download-run --restart did not restart error entry"
+    echo "$QUEUE_RESTART_ERROR"
+    exit 1
+fi
+QUEUE_RESTART_ERROR_PATH="$(echo "$QUEUE_RESTART_ERROR" | jq -r '.result.path')"
+if [[ ! -f "$QUEUE_RESTART_ERROR_PATH" ]]; then
+    echo "ERROR: restarted error entry did not create output file"
+    exit 1
+fi
+QUEUE_RESTART_FINISHED_NOT_QUEUED="$(XDG_DATA_HOME="$QUEUE_RESTART_XDG_DATA_HOME" python3 "$HELPER" download-run --url "$QUEUE_URL_ONE" --restart)"
+if ! echo "$QUEUE_RESTART_FINISHED_NOT_QUEUED" | jq -e --arg one "$QUEUE_URL_ONE" '.status == "ok" and .url == $one and .state == "not-queued"' >/dev/null; then
+    echo "ERROR: download-run --restart should reject finished entry"
+    echo "$QUEUE_RESTART_FINISHED_NOT_QUEUED"
+    exit 1
+fi
+QUEUE_RESTART_CANCELLED="$(XDG_DATA_HOME="$QUEUE_RESTART_XDG_DATA_HOME" python3 "$HELPER" download-run --url "$QUEUE_URL_TWO" --restart)"
+if ! echo "$QUEUE_RESTART_CANCELLED" | jq -e --arg two "$QUEUE_URL_TWO" '.status == "ok" and .result.status == "finished" and .result.url == $two and (.result.path | length > 0)' >/dev/null; then
+    echo "ERROR: download-run --restart did not restart cancelled entry"
+    echo "$QUEUE_RESTART_CANCELLED"
+    exit 1
+fi
+QUEUE_RESTART_CANCELLED_PATH="$(echo "$QUEUE_RESTART_CANCELLED" | jq -r '.result.path')"
+if [[ ! -f "$QUEUE_RESTART_CANCELLED_PATH" ]]; then
+    echo "ERROR: restarted cancelled entry did not create output file"
+    exit 1
+fi
+QUEUE_RESTART_PLACED_BACK_NOT_QUEUED="$(XDG_DATA_HOME="$QUEUE_RESTART_XDG_DATA_HOME" python3 "$HELPER" download-run --url "$QUEUE_URL_INFO" --restart)"
+if ! echo "$QUEUE_RESTART_PLACED_BACK_NOT_QUEUED" | jq -e --arg info "$QUEUE_URL_INFO" '.status == "ok" and .url == $info and .state == "not-queued"' >/dev/null; then
+    echo "ERROR: download-run --restart should reject placed-back entry"
+    echo "$QUEUE_RESTART_PLACED_BACK_NOT_QUEUED"
+    exit 1
+fi
+QUEUE_RESTART_LIST="$(XDG_DATA_HOME="$QUEUE_RESTART_XDG_DATA_HOME" python3 "$HELPER" download-list)"
+if ! echo "$QUEUE_RESTART_LIST" | jq -e --arg one "$QUEUE_URL_ONE" --arg two "$QUEUE_URL_TWO" '.status == "ok" and (.results | map(select(.url == $one and .status == "finished" and .path != "" and .error == "" and .placed_back == false)) | length == 1) and (.results | map(select(.url == $two and .status == "finished" and .path != "" and .error == "" and .placed_back == false)) | length == 1)' >/dev/null; then
+    echo "ERROR: restart path did not persist finished state correctly"
+    echo "$QUEUE_RESTART_LIST"
     exit 1
 fi
 QUEUE_RUN_TARGET_NOT_FOUND="$(python3 "$HELPER" download-run --url "$QUEUE_URL_THREE")"
