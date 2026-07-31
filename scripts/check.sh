@@ -796,8 +796,8 @@ for bookmark_ui_contract in \
     'active.push("nur Bookmarks");' \
     '["Nur Bookmarks", "nein"]' \
     'const addBookmark = new PopupMenu.PopupMenuItem("Neue Bookmarks anlegen");' \
-    'const heading = new PopupMenu.PopupMenuItem("Bookmarks");' \
-    'const empty = new PopupMenu.PopupMenuItem("keine Bookmarks");'; do
+    'this._createSectionHeading(this._favoritesSection, "Bookmarks")' \
+    'this._createSectionStatus(this._favoritesSection, "keine Bookmarks")'; do
     if ! rg -q -F "${bookmark_ui_contract}" "$APPLET_JS"; then
         echo "ERROR: applet bookmark UI wording contract is missing: ${bookmark_ui_contract}"
         STATUS=1
@@ -942,8 +942,8 @@ if ! rg -q -F 'const itemLabel = `${label}: ${this._shortText(value)}`;' "$APPLE
     echo "ERROR: info section should use shared label text for non-clickable submenu rows"
     STATUS=1
 fi
-if ! rg -q -F 'const itemRow = new PopupMenu.PopupSubMenuMenuItem(itemLabel);' "$APPLET_JS"; then
-    echo "ERROR: info section should render non-clickable rows with visible submenu"
+if ! rg -q -F 'itemRow = new PopupMenu.PopupSubMenuMenuItem("");' "$APPLET_JS"; then
+    echo "ERROR: info section should use persistent non-clickable submenu rows"
     STATUS=1
 fi
 if ! rg -q -F 'const copyItem = new PopupMenu.PopupMenuItem("Kopieren");' "$APPLET_JS"; then
@@ -954,8 +954,8 @@ if ! rg -q -F 'copyItem.connect("activate", () => {' "$APPLET_JS"; then
     echo "ERROR: info section Kopieren item is missing activate handler"
     STATUS=1
 fi
-if ! rg -q -F 'this._copyToClipboard(value, "Kopieren");' "$APPLET_JS"; then
-    echo "ERROR: info section Kopieren action is not wired to clipboard helper"
+if ! rg -q -F 'this._copyToClipboard(current.value, "Kopieren");' "$APPLET_JS"; then
+    echo "ERROR: persistent info section Kopieren action is not wired to current row data"
     STATUS=1
 fi
 if ! rg -q -F "_copyToClipboard" "$APPLET_JS"; then
@@ -974,8 +974,8 @@ if ! rg -q -F 'const runAllowed = (status === "queued" || status === "error" || 
     echo "ERROR: applet queue row restart sensitivity is missing"
     STATUS=1
 fi
-if ! rg -q -F 'run.connect("activate", () => this._runQueueRunItem(item, null, status === "error" || status === "cancelled"));' "$APPLET_JS"; then
-    echo "ERROR: applet queue row restart wiring is missing"
+if ! rg -q -F 'const current = row._atcinnaData;' "$APPLET_JS" || ! rg -q -F 'this._runQueueRunItem(current, null, currentStatus === "error" || currentStatus === "cancelled");' "$APPLET_JS"; then
+    echo "ERROR: applet queue row restart wiring does not use current pooled row data"
     STATUS=1
 fi
 if ! rg -q -F "_notifyDownloadRunAllSummary" "$APPLET_JS"; then
@@ -1319,7 +1319,7 @@ for applet_label in "Downloadfehler anzeigen" "Downloadfehler löschen" "Downloa
         STATUS=1
     fi
 done
-for applet_download_error_detail in 'new PopupMenu.PopupMenuItem("Keine Fehler")' "new PopupMenu.PopupMenuItem(\`Titel: \${this._shortText(title)}\`)" "new PopupMenu.PopupMenuItem(\`Programmausgabe: \${this._shortText(item.error_stream)}\`)"; do
+for applet_download_error_detail in 'this._createSectionStatus(this._downloadErrorSection, "Keine Fehler")' '["Titel", item.title || "Eintrag"]' '["Programmausgabe", item.error_stream]'; do
     if ! rg -q -F "${applet_download_error_detail}" "$APPLET_JS"; then
         echo "ERROR: download error detail label is missing: ${applet_download_error_detail}"
         STATUS=1
@@ -1557,6 +1557,10 @@ PY
 fi
 
 node --check "$APPLET_JS" >/dev/null
+if ! node "$SCRIPT_DIR/../tests/applet_runtime.test.js"; then
+    echo "ERROR: applet runtime stability tests failed"
+    STATUS=1
+fi
 
 if ! python3 -m py_compile "$HELPER"; then
     echo "ERROR: py_compile failed for helper"

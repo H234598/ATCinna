@@ -516,7 +516,7 @@ if ! rg -q -F 'const itemLabel = `${label}: ${this._shortText(value)}`;' "$APPLE
     echo "ERROR: installed applet info section should use a shared label for non-clickable submenus"
     exit 1
 fi
-if ! rg -q -F 'const itemRow = new PopupMenu.PopupSubMenuMenuItem(itemLabel);' "$APPLET_JS"; then
+if ! rg -q -F 'itemRow = new PopupMenu.PopupSubMenuMenuItem("");' "$APPLET_JS"; then
     echo "ERROR: installed applet info section should render non-clickable rows as submenus"
     exit 1
 fi
@@ -528,7 +528,7 @@ if ! rg -q -F 'copyItem.connect("activate", () => {' "$APPLET_JS"; then
     echo "ERROR: installed applet info section Kopieren menu item must have activate handler"
     exit 1
 fi
-if ! rg -q -F 'this._copyToClipboard(value, "Kopieren");' "$APPLET_JS"; then
+if ! rg -q -F 'this._copyToClipboard(current.value, "Kopieren");' "$APPLET_JS"; then
     echo "ERROR: installed applet info section Kopieren action must call _copyToClipboard"
     exit 1
 fi
@@ -557,8 +557,8 @@ for applet_bookmark_ui_contract in \
     'active.push("nur Bookmarks");' \
     '["Nur Bookmarks", "nein"]' \
     'const addBookmark = new PopupMenu.PopupMenuItem("Neue Bookmarks anlegen");' \
-    'const heading = new PopupMenu.PopupMenuItem("Bookmarks");' \
-    'const empty = new PopupMenu.PopupMenuItem("keine Bookmarks");'; do
+    'this._createSectionHeading(this._favoritesSection, "Bookmarks")' \
+    'this._createSectionStatus(this._favoritesSection, "keine Bookmarks")'; do
     if ! rg -q -F "${applet_bookmark_ui_contract}" "$APPLET_JS"; then
         echo "ERROR: installed applet bookmark UI wording contract is missing: ${applet_bookmark_ui_contract}"
         exit 1
@@ -819,7 +819,7 @@ for applet_label in "Downloadfehler anzeigen" "Downloadfehler löschen" "Downloa
         exit 1
     fi
 done
-for applet_download_error_detail in 'new PopupMenu.PopupMenuItem("Keine Fehler")' "new PopupMenu.PopupMenuItem(\`Titel: \${this._shortText(title)}\`)" "new PopupMenu.PopupMenuItem(\`Programmausgabe: \${this._shortText(item.error_stream)}\`)"; do
+for applet_download_error_detail in 'this._createSectionStatus(this._downloadErrorSection, "Keine Fehler")' '["Titel", item.title || "Eintrag"]' '["Programmausgabe", item.error_stream]'; do
     if ! rg -q -F "${applet_download_error_detail}" "$APPLET_JS"; then
         echo "ERROR: installed download error detail label is missing: ${applet_download_error_detail}"
         exit 1
@@ -999,8 +999,8 @@ if ! rg -q -F 'const runAllowed = (status === "queued" || status === "error" || 
     echo "ERROR: installed applet queue row restart sensitivity is missing"
     exit 1
 fi
-if ! rg -q -F 'run.connect("activate", () => this._runQueueRunItem(item, null, status === "error" || status === "cancelled"));' "$APPLET_JS"; then
-    echo "ERROR: installed applet queue row restart wiring is missing"
+if ! rg -q -F 'const current = row._atcinnaData;' "$APPLET_JS" || ! rg -q -F 'this._runQueueRunItem(current, null, currentStatus === "error" || currentStatus === "cancelled");' "$APPLET_JS"; then
+    echo "ERROR: installed applet queue row restart wiring does not use current pooled row data"
     exit 1
 fi
 if ! rg -q -F 'this._runQueueRunItem(item, callback, item.status === "error" || item.status === "cancelled")' "$APPLET_JS"; then

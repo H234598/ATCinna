@@ -13,6 +13,7 @@ const UUID = "atcinna@H234598";
 const DBUS_SERVICE_NAME = "org.Cinnamon.Applets.ATCinna";
 const DBUS_OBJECT_PATH = "/org/Cinnamon/Applets/ATCinna";
 const DBUS_INTERFACE_NAME = "org.Cinnamon.Applets.ATCinna";
+const HELPER_OUTPUT_LIMIT = 4 * 1024 * 1024;
 const DBUS_INTERFACE_XML = `<node>
   <interface name="${DBUS_INTERFACE_NAME}">
     <method name="Ping">
@@ -36,6 +37,10 @@ class ATCinnaApplet extends Applet.TextIconApplet {
         this.instanceId = instanceId;
         const appletPath = this.metadata.path || GLib.build_filenamev([global.userdatadir, "applets", UUID]);
         this._helperPath = GLib.build_filenamev([appletPath, "scripts", "atcinna-catalog"]);
+        this._removed = false;
+        this._helperProcesses = new Set();
+        this._channelProcesses = new Map();
+        this._channelGenerations = new Map();
         this._refreshTimer = 0;
         this._searchDebounceTimer = 0;
         this._searchEntry = null;
@@ -56,9 +61,22 @@ class ATCinnaApplet extends Applet.TextIconApplet {
         this._filterSection = null;
         this._filterProfilesMenu = null;
         this._filterProfilesListSection = null;
+        this._filterProfileRows = [];
+        this._filterProfileStatusItem = null;
         this._currentFilterProfileName = "";
+        this._historyRows = [];
+        this._historyHeadingItem = null;
+        this._historyEmptyItem = null;
+        this._bookmarkRows = [];
+        this._bookmarkHeadingItem = null;
+        this._bookmarkEmptyItem = null;
+        this._bookmarkClearItem = null;
         this._resultSelectionItems = new Set();
         this._resultItemsCache = [];
+        this._resultRows = [];
+        this._resultStaticItems = [];
+        this._resultActionsInitialized = false;
+        this._resultEmptyItem = null;
         this._resultActionSelectAll = null;
         this._resultActionInvertSelection = null;
         this._resultActionResetSelection = null;
@@ -77,7 +95,14 @@ class ATCinnaApplet extends Applet.TextIconApplet {
         this._downloadErrorSection = null;
         this._queueSelectionItems = new Set();
         this._queueItemsCache = [];
+        this._queueRows = [];
+        this._queueEmptyItem = null;
         this._downloadErrorItemsCache = [];
+        this._downloadErrorRows = [];
+        this._downloadErrorHeadingItem = null;
+        this._downloadErrorEmptyItem = null;
+        this._downloadErrorClearItem = null;
+        this._downloadErrorDisableItem = null;
         this._queueActionSelectAll = null;
         this._queueActionInvertSelection = null;
         this._queueActionResetSelection = null;
@@ -95,6 +120,9 @@ class ATCinnaApplet extends Applet.TextIconApplet {
         this._queueActionCancelSelected = null;
         this._queueActionRemoveSelected = null;
         this._infoSection = null;
+        this._infoRows = new Map();
+        this._infoHeaderItem = null;
+        this._infoEmptyItem = null;
         this._filterSummaryItem = null;
         this._clearFiltersItem = null;
         this._bookmarkFilterToggleItem = null;
@@ -468,23 +496,65 @@ class ATCinnaApplet extends Applet.TextIconApplet {
         };
     }
 
-    _runHelper(args, cb) {
+    _runHelper(args, cb, options = {}) {
+        if (this._removed) {
+            return;
+        }
+
+        const channel = options.channel || "";
+        let generation = 0;
+        if (channel) {
+            generation = (this._channelGenerations.get(channel) || 0) + 1;
+            this._channelGenerations.set(channel, generation);
+            if (options.replace === true) {
+                const previous = this._channelProcesses.get(channel);
+                if (previous) {
+                    try {
+                        previous.force_exit();
+                    } catch (error) {
+                        // A process may finish between lookup and cancellation.
+                    }
+                    this._helperProcesses.delete(previous);
+                }
+            }
+        }
+
         const argv = [this._helperPath, ...args];
         let proc;
         try {
             proc = Gio.Subprocess.newv(argv, Gio.SubprocessFlags.STDOUT_PIPE | Gio.SubprocessFlags.STDERR_PIPE);
         } catch (error) {
-            cb(-1, "", `${error}`);
+            if (!this._removed && (!channel || this._channelGenerations.get(channel) === generation)) {
+                cb(-1, "", `${error}`);
+            }
             return;
         }
 
+        this._helperProcesses.add(proc);
+        if (channel) {
+            this._channelProcesses.set(channel, proc);
+        }
+
         proc.communicate_utf8_async(null, null, (source, res) => {
+            this._helperProcesses.delete(source);
+            if (channel && this._channelProcesses.get(channel) === source) {
+                this._channelProcesses.delete(channel);
+            }
             try {
                 const [, stdout, stderr] = source.communicate_utf8_finish(res);
                 const status = source.get_exit_status();
-                cb(status, stdout, stderr);
+                if (this._removed || (channel && this._channelGenerations.get(channel) !== generation)) {
+                    return;
+                }
+                cb(
+                    status,
+                    (stdout || "").slice(0, HELPER_OUTPUT_LIMIT),
+                    (stderr || "").slice(0, HELPER_OUTPUT_LIMIT)
+                );
             } catch (error) {
-                cb(-1, "", `${error}`);
+                if (!this._removed && (!channel || this._channelGenerations.get(channel) === generation)) {
+                    cb(-1, "", `${error}`);
+                }
             }
         });
     }
@@ -1099,11 +1169,8 @@ class ATCinnaApplet extends Applet.TextIconApplet {
             return;
         }
         this._runHelper(["filter-profile-list"], (status, stdout, stderr) => {
-            this._filterProfilesListSection.removeAll();
             if (status !== CMD_SUCCESS) {
-                const item = new PopupMenu.PopupMenuItem("Profile nicht verfügbar");
-                item.actor.reactive = false;
-                this._filterProfilesListSection.addMenuItem(item);
+                this._renderFilterProfiles([], "Profile nicht verfügbar");
                 this._setStatus(`Filterprofile konnten nicht geladen werden: ${stderr || "unbekannter Fehler"}`);
                 return;
             }
@@ -1111,32 +1178,54 @@ class ATCinnaApplet extends Applet.TextIconApplet {
             try {
                 payload = JSON.parse(stdout || "{}");
             } catch (error) {
-                const item = new PopupMenu.PopupMenuItem("Profile ungültig");
-                item.actor.reactive = false;
-                this._filterProfilesListSection.addMenuItem(item);
+                this._renderFilterProfiles([], "Profile ungültig");
                 this._setStatus(`Filterprofile ungültige Antwort: ${error.message}`);
                 return;
             }
             const profiles = Array.isArray(payload.results) ? payload.results : [];
-            if (profiles.length === 0) {
-                const empty = new PopupMenu.PopupMenuItem("Keine Profile");
-                empty.actor.reactive = false;
-                this._filterProfilesListSection.addMenuItem(empty);
-                return;
-            }
-            for (const profile of profiles.slice(0, 20)) {
-                const label = this._toTrimmed(profile.name) || "Filterprofil";
-                const item = new PopupMenu.PopupMenuItem(label);
-                item.connect("activate", () => {
-                    try {
-                        this._applyFilterProfile(profile);
-                    } catch (error) {
-                        this._setStatus(`Filterprofil konnte nicht geladen werden: ${error.message || error}`);
-                    }
-                });
-                this._filterProfilesListSection.addMenuItem(item);
-            }
-        });
+            this._renderFilterProfiles(profiles);
+        }, { channel: "profiles", replace: true });
+    }
+
+    _renderFilterProfiles(profiles, statusLabel = "") {
+        const visibleProfiles = Array.isArray(profiles) ? profiles.slice(0, 20) : [];
+        while (this._filterProfileRows.length < visibleProfiles.length) {
+            const row = new PopupMenu.PopupMenuItem("");
+            row._atcinnaData = null;
+            row.connect("activate", () => {
+                try {
+                    this._applyFilterProfile(row._atcinnaData || {});
+                } catch (error) {
+                    this._setStatus(`Filterprofil konnte nicht geladen werden: ${error.message || error}`);
+                }
+            });
+            row.actor.hide();
+            this._filterProfilesListSection.addMenuItem(row);
+            this._filterProfileRows.push(row);
+        }
+        for (let index = 0; index < visibleProfiles.length; index += 1) {
+            const row = this._filterProfileRows[index];
+            row._atcinnaData = visibleProfiles[index];
+            row.label.text = this._toTrimmed(visibleProfiles[index].name) || "Filterprofil";
+            row.actor.show();
+        }
+        for (let index = visibleProfiles.length; index < this._filterProfileRows.length; index += 1) {
+            this._filterProfileRows[index]._atcinnaData = null;
+            this._filterProfileRows[index].actor.hide();
+        }
+        if (!this._filterProfileStatusItem) {
+            this._filterProfileStatusItem = new PopupMenu.PopupMenuItem("");
+            this._filterProfileStatusItem.actor.reactive = false;
+            this._filterProfileStatusItem.actor.hide();
+            this._filterProfilesListSection.addMenuItem(this._filterProfileStatusItem);
+        }
+        const message = statusLabel || (visibleProfiles.length ? "" : "Keine Profile");
+        this._filterProfileStatusItem.label.text = message;
+        if (message) {
+            this._filterProfileStatusItem.actor.show();
+        } else {
+            this._filterProfileStatusItem.actor.hide();
+        }
     }
 
     _clearFilters() {
@@ -1267,7 +1356,7 @@ class ATCinnaApplet extends Applet.TextIconApplet {
                 this._clearResults();
                 this._clearHistoryAndFavorites();
             }
-        });
+        }, { channel: "search", replace: true });
     }
 
     _runSearchNow() {
@@ -1674,72 +1763,149 @@ class ATCinnaApplet extends Applet.TextIconApplet {
 
     _renderResults(results, clearRelatedSections = true) {
         if (clearRelatedSections) {
-            this._clearResults();
-        } else {
-            this._resultsSection.removeAll();
+            this._resultSelectionItems.clear();
+            this._clearHistoryAndFavorites();
         }
-        this._resultItemsCache = Array.isArray(results) ? results.slice(0) : [];
+        const visibleResults = Array.isArray(results) ? results.slice(0, 100) : [];
+        this._resultItemsCache = visibleResults;
         this._pruneResultSelection();
-        if (!results.length) {
-            const empty = new PopupMenu.PopupMenuItem("keine Treffer");
-            empty.actor.reactive = false;
-            this._resultsSection.addMenuItem(empty);
+        if (!visibleResults.length) {
+            this._setResultStaticVisibility(false);
+            this._hideUnusedResultRows(0);
+            this._ensureResultEmptyItem();
+            this._resultEmptyItem.actor.show();
+            this._updateResultSelectionActionState();
             return;
         }
 
-        this._setupResultActions();
-        for (const item of results) {
-            const title = item.title || "";
-            const sender = item.sender || "";
-            const genre = item.genre || "";
-            const topic = item.topic || "";
-            const subtitle = [sender, genre, topic].filter(Boolean).join(" · ");
-            const key = this._resultItemKey(item);
-            const selectionMark = key && this._resultSelectionItems.has(key) ? "[x]" : "[ ]";
-            const entry = new PopupMenu.PopupSubMenuMenuItem(`${selectionMark} ${title}${subtitle ? ` — ${subtitle}` : ""}`);
-
-            const toggleSelection = new PopupMenu.PopupMenuItem("Auswahl umschalten");
-            toggleSelection.connect("activate", () => this._runResultToggleSelection(item));
-            entry.menu.addMenuItem(toggleSelection);
-
-            const resultEntryResetSelection = new PopupMenu.PopupMenuItem("Tabelle zurücksetzen");
-            resultEntryResetSelection.connect("activate", () => this._runResultResetSelection());
-            entry.menu.addMenuItem(resultEntryResetSelection);
-
-            const play = new PopupMenu.PopupMenuItem("Abspielen");
-            play.connect("activate", () => this._playItem(item));
-            entry.menu.addMenuItem(play);
-
-            this._addWebsiteAction(entry.menu, item);
-            this._addFilterActions(entry.menu, item);
-            this._addInfoAction(entry.menu, item);
-            this._addMetadataCopyActions(entry.menu, item);
-            this._addHistoryActions(entry.menu, item);
-            this._addBlacklistActions(entry.menu, item);
-
-            const download = new PopupMenu.PopupMenuItem("Herunterladen");
-            download.connect("activate", () => this._runDownload(item));
-            entry.menu.addMenuItem(download);
-
-            const save = new PopupMenu.PopupMenuItem("Speichern");
-            save.connect("activate", () => this._runDownloadEnqueue(item));
-            entry.menu.addMenuItem(save);
-
-            const enqueue = new PopupMenu.PopupMenuItem("In Warteschlange legen");
-            enqueue.connect("activate", () => this._runDownloadEnqueue(item));
-            entry.menu.addMenuItem(enqueue);
-
-            const addBookmark = new PopupMenu.PopupMenuItem("Neue Bookmarks anlegen");
-            addBookmark.connect("activate", () => this._runBookmarkAdd(item));
-            entry.menu.addMenuItem(addBookmark);
-
-            const removeBookmark = new PopupMenu.PopupMenuItem("Bookmarks löschen");
-            removeBookmark.connect("activate", () => this._runBookmarkRemove(item));
-            entry.menu.addMenuItem(removeBookmark);
-
-            this._resultsSection.addMenuItem(entry);
+        this._ensureResultActions();
+        this._setResultStaticVisibility(true);
+        if (this._resultEmptyItem) {
+            this._resultEmptyItem.actor.hide();
         }
+        while (this._resultRows.length < visibleResults.length) {
+            this._resultRows.push(this._createResultRow());
+        }
+        for (let index = 0; index < visibleResults.length; index += 1) {
+            this._updateResultRow(this._resultRows[index], visibleResults[index]);
+        }
+        this._hideUnusedResultRows(visibleResults.length);
         this._updateResultSelectionActionState();
+    }
+
+    _ensureResultActions() {
+        if (this._resultActionsInitialized) {
+            return;
+        }
+        this._setupResultActions();
+        this._resultActionsInitialized = true;
+    }
+
+    _ensureResultEmptyItem() {
+        if (this._resultEmptyItem) {
+            return;
+        }
+        this._resultEmptyItem = new PopupMenu.PopupMenuItem("keine Treffer");
+        this._resultEmptyItem.actor.reactive = false;
+        this._resultsSection.addMenuItem(this._resultEmptyItem);
+    }
+
+    _setResultStaticVisibility(visible) {
+        for (const item of this._resultStaticItems) {
+            if (visible) {
+                item.actor.show();
+            } else {
+                item.actor.hide();
+            }
+        }
+    }
+
+    _hideUnusedResultRows(startIndex) {
+        for (let index = startIndex; index < this._resultRows.length; index += 1) {
+            const row = this._resultRows[index];
+            row._atcinnaData = null;
+            row.actor.hide();
+        }
+    }
+
+    _createResultRow() {
+        const row = new PopupMenu.PopupSubMenuMenuItem("");
+        row._atcinnaData = null;
+        row._atcinnaFingerprint = "";
+        row.actor.hide();
+        row.menu.connect("open-state-changed", (_menu, isOpen) => {
+            if (isOpen && !this._removed) {
+                this._hydrateResultRow(row);
+            }
+        });
+        this._resultsSection.addMenuItem(row);
+        return row;
+    }
+
+    _updateResultRow(row, item) {
+        const safeItem = item || {};
+        row._atcinnaData = safeItem;
+        const title = safeItem.title || "";
+        const subtitle = [safeItem.sender || "", safeItem.genre || "", safeItem.topic || ""].filter(Boolean).join(" · ");
+        const key = this._resultItemKey(safeItem);
+        const selectionMark = key && this._resultSelectionItems.has(key) ? "[x]" : "[ ]";
+        row.label.text = `${selectionMark} ${title}${subtitle ? ` — ${subtitle}` : ""}`;
+        row.actor.show();
+        if (row.menu.isOpen) {
+            this._hydrateResultRow(row);
+        }
+    }
+
+    _hydrateResultRow(row) {
+        const item = row._atcinnaData;
+        if (!item) {
+            return;
+        }
+        const fingerprint = JSON.stringify(item);
+        if (row._atcinnaFingerprint === fingerprint) {
+            return;
+        }
+        row._atcinnaFingerprint = fingerprint;
+        row.menu.removeAll();
+
+        const toggleSelection = new PopupMenu.PopupMenuItem("Auswahl umschalten");
+        toggleSelection.connect("activate", () => this._runResultToggleSelection(row._atcinnaData));
+        row.menu.addMenuItem(toggleSelection);
+
+        const resultEntryResetSelection = new PopupMenu.PopupMenuItem("Tabelle zurücksetzen");
+        resultEntryResetSelection.connect("activate", () => this._runResultResetSelection());
+        row.menu.addMenuItem(resultEntryResetSelection);
+
+        const play = new PopupMenu.PopupMenuItem("Abspielen");
+        play.connect("activate", () => this._playItem(row._atcinnaData));
+        row.menu.addMenuItem(play);
+
+        this._addWebsiteAction(row.menu, item);
+        this._addFilterActions(row.menu, item);
+        this._addInfoAction(row.menu, item);
+        this._addMetadataCopyActions(row.menu, item);
+        this._addHistoryActions(row.menu, item);
+        this._addBlacklistActions(row.menu, item);
+
+        const download = new PopupMenu.PopupMenuItem("Herunterladen");
+        download.connect("activate", () => this._runDownload(row._atcinnaData));
+        row.menu.addMenuItem(download);
+
+        const save = new PopupMenu.PopupMenuItem("Speichern");
+        save.connect("activate", () => this._runDownloadEnqueue(row._atcinnaData));
+        row.menu.addMenuItem(save);
+
+        const enqueue = new PopupMenu.PopupMenuItem("In Warteschlange legen");
+        enqueue.connect("activate", () => this._runDownloadEnqueue(row._atcinnaData));
+        row.menu.addMenuItem(enqueue);
+
+        const addBookmark = new PopupMenu.PopupMenuItem("Neue Bookmarks anlegen");
+        addBookmark.connect("activate", () => this._runBookmarkAdd(row._atcinnaData));
+        row.menu.addMenuItem(addBookmark);
+
+        const removeBookmark = new PopupMenu.PopupMenuItem("Bookmarks löschen");
+        removeBookmark.connect("activate", () => this._runBookmarkRemove(row._atcinnaData));
+        row.menu.addMenuItem(removeBookmark);
     }
 
     _setupResultActions() {
@@ -1833,6 +1999,26 @@ class ATCinnaApplet extends Applet.TextIconApplet {
         this._resultActionMarkUnshownSelected = markUnshownSelected;
         this._resultActionBookmarkSelected = bookmarkSelected;
         this._resultActionRemoveBookmarksSelected = removeBookmarksSelected;
+        this._resultStaticItems = [
+            heading,
+            selectAll,
+            invertSelection,
+            resetSelection,
+            playSelected,
+            playMovie,
+            saveSelected,
+            saveMovie,
+            showInfoMovie,
+            copyAudioUrl,
+            copyTopic,
+            copyTitle,
+            blacklistMovie,
+            blacklistTopic,
+            markShownSelected,
+            markUnshownSelected,
+            bookmarkSelected,
+            removeBookmarksSelected,
+        ];
     }
 
     _runResultSelectAll() {
@@ -2377,7 +2563,7 @@ class ATCinnaApplet extends Applet.TextIconApplet {
             } catch (error) {
                 this._setStatus(`download-list ungültige Antwort: ${error.message}`);
             }
-        });
+        }, { channel: "queue", replace: true });
     }
 
     _runDownloadErrorList(updateStatus = true) {
@@ -2401,7 +2587,7 @@ class ATCinnaApplet extends Applet.TextIconApplet {
             } catch (error) {
                 this._setStatus(`download-error-list ungültige Antwort: ${error.message}`);
             }
-        });
+        }, { channel: "download-errors", replace: true });
     }
 
     _runDownloadErrorClear() {
@@ -2448,59 +2634,86 @@ class ATCinnaApplet extends Applet.TextIconApplet {
             return;
         }
 
-        this._downloadErrorSection.removeAll();
         const entries = Array.isArray(items) ? items : [];
         const visibleEntries = entries.slice(0, 10);
         this._downloadErrorItemsCache = visibleEntries;
-
-        const heading = new PopupMenu.PopupMenuItem("Downloadfehler");
-        heading.actor.reactive = false;
-        heading.actor.add_style_class_name("atcinna-section-title");
-        this._downloadErrorSection.addMenuItem(heading);
-
-        if (!entries.length) {
-            const empty = new PopupMenu.PopupMenuItem("Keine Fehler");
-            empty.actor.reactive = false;
-            this._downloadErrorSection.addMenuItem(empty);
-            return;
-        }
-
-        for (const item of visibleEntries) {
+        this._ensureDownloadErrorPool();
+        const hasEntries = visibleEntries.length > 0;
+        this._downloadErrorHeadingItem.actor.show();
+        this._downloadErrorEmptyItem.actor[hasEntries ? "hide" : "show"]();
+        this._downloadErrorClearItem.actor[hasEntries ? "show" : "hide"]();
+        this._downloadErrorDisableItem.actor[hasEntries && this.downloadDialogErrorShow === true ? "show" : "hide"]();
+        for (let index = 0; index < this._downloadErrorRows.length; index += 1) {
+            const row = this._downloadErrorRows[index];
+            const item = visibleEntries[index];
+            if (!item) {
+                row._atcinnaData = null;
+                row.actor.hide();
+                continue;
+            }
+            row._atcinnaData = item;
             const title = item.title || "Eintrag";
             const errorText = item.error || item.error_stream || "unbekannter Fehler";
-            const row = new PopupMenu.PopupSubMenuMenuItem(`${this._shortText(title, 48)}: ${this._shortText(errorText, 88)}`);
-            const titleRow = new PopupMenu.PopupMenuItem(`Titel: ${this._shortText(title)}`);
-            titleRow.actor.reactive = false;
-            row.menu.addMenuItem(titleRow);
-            const errorRow = new PopupMenu.PopupMenuItem(`Fehler: ${this._shortText(errorText)}`);
-            errorRow.actor.reactive = false;
-            row.menu.addMenuItem(errorRow);
-            if (item.error_stream) {
-                const streamRow = new PopupMenu.PopupMenuItem(`Programmausgabe: ${this._shortText(item.error_stream)}`);
-                streamRow.actor.reactive = false;
-                row.menu.addMenuItem(streamRow);
+            row.label.text = `${this._shortText(title, 48)}: ${this._shortText(errorText, 88)}`;
+            row.actor.show();
+            if (row.menu.isOpen) {
+                this._hydrateDownloadErrorRow(row);
             }
-            if (item.url) {
-                const urlRow = new PopupMenu.PopupMenuItem(`URL: ${this._shortText(item.url)}`);
-                urlRow.actor.reactive = false;
-                row.menu.addMenuItem(urlRow);
-            }
-            if (item.file) {
-                const fileRow = new PopupMenu.PopupMenuItem(`Datei: ${this._shortText(item.file)}`);
-                fileRow.actor.reactive = false;
-                row.menu.addMenuItem(fileRow);
-            }
-            this._downloadErrorSection.addMenuItem(row);
         }
+    }
 
-        const clearErrors = new PopupMenu.PopupMenuItem("Downloadfehler löschen");
-        clearErrors.connect("activate", () => this._runDownloadErrorClear());
-        this._downloadErrorSection.addMenuItem(clearErrors);
+    _ensureDownloadErrorPool() {
+        if (this._downloadErrorHeadingItem) {
+            return;
+        }
+        this._downloadErrorHeadingItem = this._createSectionHeading(this._downloadErrorSection, "Downloadfehler");
+        this._downloadErrorEmptyItem = this._createSectionStatus(this._downloadErrorSection, "Keine Fehler");
+        for (let index = 0; index < 10; index += 1) {
+            const row = new PopupMenu.PopupSubMenuMenuItem("");
+            row._atcinnaData = null;
+            row._atcinnaFingerprint = "";
+            row.actor.hide();
+            row.menu.connect("open-state-changed", (_menu, isOpen) => {
+                if (isOpen && !this._removed) {
+                    this._hydrateDownloadErrorRow(row);
+                }
+            });
+            this._downloadErrorSection.addMenuItem(row);
+            this._downloadErrorRows.push(row);
+        }
+        this._downloadErrorClearItem = new PopupMenu.PopupMenuItem("Downloadfehler löschen");
+        this._downloadErrorClearItem.connect("activate", () => this._runDownloadErrorClear());
+        this._downloadErrorSection.addMenuItem(this._downloadErrorClearItem);
+        this._downloadErrorDisableItem = new PopupMenu.PopupMenuItem("Downloadfehler nicht mehr automatisch anzeigen");
+        this._downloadErrorDisableItem.connect("activate", () => this._disableAutomaticDownloadErrorDisplay());
+        this._downloadErrorSection.addMenuItem(this._downloadErrorDisableItem);
+    }
 
-        if (this.downloadDialogErrorShow === true) {
-            const disableAutoShow = new PopupMenu.PopupMenuItem("Downloadfehler nicht mehr automatisch anzeigen");
-            disableAutoShow.connect("activate", () => this._disableAutomaticDownloadErrorDisplay());
-            this._downloadErrorSection.addMenuItem(disableAutoShow);
+    _hydrateDownloadErrorRow(row) {
+        const item = row._atcinnaData;
+        if (!item) {
+            return;
+        }
+        const fingerprint = JSON.stringify(item);
+        if (row._atcinnaFingerprint === fingerprint) {
+            return;
+        }
+        row._atcinnaFingerprint = fingerprint;
+        row.menu.removeAll();
+        const details = [
+            ["Titel", item.title || "Eintrag"],
+            ["Fehler", item.error || item.error_stream || "unbekannter Fehler"],
+            ["Programmausgabe", item.error_stream],
+            ["URL", item.url],
+            ["Datei", item.file],
+        ];
+        for (const [label, value] of details) {
+            if (!value) {
+                continue;
+            }
+            const detailRow = new PopupMenu.PopupMenuItem(`${label}: ${this._shortText(value)}`);
+            detailRow.actor.reactive = false;
+            row.menu.addMenuItem(detailRow);
         }
     }
 
@@ -2802,119 +3015,170 @@ class ATCinnaApplet extends Applet.TextIconApplet {
             return;
         }
 
-        this._queueListSection.removeAll();
         const entries = Array.isArray(items) ? items : [];
         const visibleEntries = entries.slice(0, 20);
         this._queueItemsCache = visibleEntries;
 
         if (!entries.length) {
-            const empty = new PopupMenu.PopupMenuItem("keine Einträge in Warteschlange");
-            empty.actor.reactive = false;
-            this._queueListSection.addMenuItem(empty);
+            this._hideUnusedQueueRows(0);
+            this._ensureQueueEmptyItem();
+            this._queueEmptyItem.actor.show();
             this._updateQueueSelectionActionState();
             return;
         }
 
-        for (const item of visibleEntries) {
-            const status = item.status || "queued";
-            const title = item.title || "Eintrag";
-            const subtitle = item.status === "finished" && item.path ? ` — ${item.path}` : "";
-            const queueKey = this._queueItemKey(item);
-            const selectionMark = queueKey && this._queueSelectionItems.has(queueKey) ? "[x]" : "[ ]";
-            const row = new PopupMenu.PopupSubMenuMenuItem(`${selectionMark} ${title} (${status})${subtitle}`);
-            const toggleSelection = new PopupMenu.PopupMenuItem("Auswahl umschalten");
-            toggleSelection.connect("activate", () => this._runQueueToggleSelection(item));
-            row.menu.addMenuItem(toggleSelection);
-
-            const queueEntrySelectAll = new PopupMenu.PopupMenuItem("Alles auswählen");
-            queueEntrySelectAll.connect("activate", () => this._runQueueSelectAll());
-            row.menu.addMenuItem(queueEntrySelectAll);
-
-            const queueEntryInvertSelection = new PopupMenu.PopupMenuItem("Auswahl umkehren");
-            queueEntryInvertSelection.connect("activate", () => this._runQueueInvertSelection());
-            row.menu.addMenuItem(queueEntryInvertSelection);
-
-            const queueEntryResetSelection = new PopupMenu.PopupMenuItem("Tabelle zurücksetzen");
-            queueEntryResetSelection.connect("activate", () => this._runQueueResetSelection());
-            row.menu.addMenuItem(queueEntryResetSelection);
-
-            const run = new PopupMenu.PopupMenuItem("Download starten");
-            const runAllowed = (status === "queued" || status === "error" || status === "cancelled") && !item.placed_back;
-            if (!runAllowed) {
-                run.setSensitive(false);
-            } else {
-                run.connect("activate", () => this._runQueueRunItem(item, null, status === "error" || status === "cancelled"));
-            }
-            row.menu.addMenuItem(run);
-
-            const edit = new PopupMenu.PopupMenuItem("Download ändern");
-            if (status === "running") {
-                edit.label.text = "Download läuft (nicht änderbar)";
-                edit.setSensitive(false);
-            } else {
-                edit.connect("activate", () => this._runQueueEditDialog(item));
-            }
-            row.menu.addMenuItem(edit);
-
-            const cancel = new PopupMenu.PopupMenuItem("Download stoppen");
-            cancel.connect("activate", () => this._runQueueCancelItem(item));
-            row.menu.addMenuItem(cancel);
-
-            this._addWebsiteAction(row.menu, item);
-            this._addInfoAction(row.menu, item);
-            this._addFilterActions(row.menu, item);
-            this._addMetadataCopyActions(row.menu, item);
-            this._addHistoryActions(row.menu, item);
-            this._addBlacklistActions(row.menu, item);
-
-            const play = new PopupMenu.PopupMenuItem("Audio (URL) abspielen");
-            play.connect("activate", () => this._playItem(item));
-            row.menu.addMenuItem(play);
-
-            const copy = new PopupMenu.PopupMenuItem("Download (URL) kopieren");
-            copy.connect("activate", () => this._copyQueueUrl(item));
-            row.menu.addMenuItem(copy);
-
-            const queueStoredActions = new PopupMenu.PopupSubMenuMenuItem("Gespeicherte Audios");
-
-            const openFile = new PopupMenu.PopupMenuItem("Gespeichertes Audio (Datei) abspielen");
-            openFile.connect("activate", () => this._openQueueFile(item));
-            queueStoredActions.menu.addMenuItem(openFile);
-
-            const trashFile = new PopupMenu.PopupMenuItem("Gespeichertes Audio (Datei) löschen");
-            if (status === "running") {
-                trashFile.label.text = "Download läuft (nicht löschbar)";
-                trashFile.setSensitive(false);
-            } else {
-                trashFile.connect("activate", () => this._runQueueTrashFile(item));
-            }
-            queueStoredActions.menu.addMenuItem(trashFile);
-
-            const openFolder = new PopupMenu.PopupMenuItem("Zielordner öffnen");
-            openFolder.connect("activate", () => this._openQueuePathFolder(item));
-            queueStoredActions.menu.addMenuItem(openFolder);
-            row.menu.addMenuItem(queueStoredActions);
-
-            const queueDownloadActions = new PopupMenu.PopupSubMenuMenuItem("Downloads");
-
-            const remove = new PopupMenu.PopupMenuItem("Downloads aus Liste entfernen");
-            remove.connect("activate", () => this._runQueueRemove(item));
-            queueDownloadActions.menu.addMenuItem(remove);
-
-            const prefer = new PopupMenu.PopupMenuItem("Downloads vorziehen");
-            prefer.connect("activate", () => this._runQueuePrefer(item));
-            queueDownloadActions.menu.addMenuItem(prefer);
-
-            const putBack = new PopupMenu.PopupMenuItem("Downloads zurückstellen");
-            putBack.connect("activate", () => this._runQueuePutBack(item));
-            queueDownloadActions.menu.addMenuItem(putBack);
-
-            row.menu.addMenuItem(queueDownloadActions);
-
-            this._queueListSection.addMenuItem(row);
+        if (this._queueEmptyItem) {
+            this._queueEmptyItem.actor.hide();
         }
-
+        while (this._queueRows.length < visibleEntries.length) {
+            this._queueRows.push(this._createQueueRow());
+        }
+        for (let index = 0; index < visibleEntries.length; index += 1) {
+            this._updateQueueRow(this._queueRows[index], visibleEntries[index]);
+        }
+        this._hideUnusedQueueRows(visibleEntries.length);
         this._updateQueueSelectionActionState();
+    }
+
+    _ensureQueueEmptyItem() {
+        if (this._queueEmptyItem) {
+            return;
+        }
+        this._queueEmptyItem = new PopupMenu.PopupMenuItem("keine Einträge in Warteschlange");
+        this._queueEmptyItem.actor.reactive = false;
+        this._queueListSection.addMenuItem(this._queueEmptyItem);
+    }
+
+    _hideUnusedQueueRows(startIndex) {
+        for (let index = startIndex; index < this._queueRows.length; index += 1) {
+            const row = this._queueRows[index];
+            row._atcinnaData = null;
+            row.actor.hide();
+        }
+    }
+
+    _createQueueRow() {
+        const row = new PopupMenu.PopupSubMenuMenuItem("");
+        row._atcinnaData = null;
+        row._atcinnaFingerprint = "";
+        row.actor.hide();
+        row.menu.connect("open-state-changed", (_menu, isOpen) => {
+            if (isOpen && !this._removed) {
+                this._hydrateQueueRow(row);
+            }
+        });
+        this._queueListSection.addMenuItem(row);
+        return row;
+    }
+
+    _updateQueueRow(row, item) {
+        const safeItem = item || {};
+        row._atcinnaData = safeItem;
+        const status = safeItem.status || "queued";
+        const title = safeItem.title || "Eintrag";
+        const subtitle = status === "finished" && safeItem.path ? ` — ${safeItem.path}` : "";
+        const queueKey = this._queueItemKey(safeItem);
+        const selectionMark = queueKey && this._queueSelectionItems.has(queueKey) ? "[x]" : "[ ]";
+        row.label.text = `${selectionMark} ${title} (${status})${subtitle}`;
+        row.actor.show();
+        if (row.menu.isOpen) {
+            this._hydrateQueueRow(row);
+        }
+    }
+
+    _hydrateQueueRow(row) {
+        const item = row._atcinnaData;
+        if (!item) {
+            return;
+        }
+        const fingerprint = JSON.stringify(item);
+        if (row._atcinnaFingerprint === fingerprint) {
+            return;
+        }
+        row._atcinnaFingerprint = fingerprint;
+        row.menu.removeAll();
+        const status = item.status || "queued";
+
+        const toggleSelection = new PopupMenu.PopupMenuItem("Auswahl umschalten");
+        toggleSelection.connect("activate", () => this._runQueueToggleSelection(row._atcinnaData));
+        row.menu.addMenuItem(toggleSelection);
+
+        const queueEntrySelectAll = new PopupMenu.PopupMenuItem("Alles auswählen");
+        queueEntrySelectAll.connect("activate", () => this._runQueueSelectAll());
+        row.menu.addMenuItem(queueEntrySelectAll);
+
+        const queueEntryInvertSelection = new PopupMenu.PopupMenuItem("Auswahl umkehren");
+        queueEntryInvertSelection.connect("activate", () => this._runQueueInvertSelection());
+        row.menu.addMenuItem(queueEntryInvertSelection);
+
+        const queueEntryResetSelection = new PopupMenu.PopupMenuItem("Tabelle zurücksetzen");
+        queueEntryResetSelection.connect("activate", () => this._runQueueResetSelection());
+        row.menu.addMenuItem(queueEntryResetSelection);
+
+        const run = new PopupMenu.PopupMenuItem("Download starten");
+        const runAllowed = (status === "queued" || status === "error" || status === "cancelled") && !item.placed_back;
+        run.setSensitive(runAllowed);
+        if (runAllowed) {
+            run.connect("activate", () => {
+                const current = row._atcinnaData;
+                const currentStatus = current.status || "queued";
+                this._runQueueRunItem(current, null, currentStatus === "error" || currentStatus === "cancelled");
+            });
+        }
+        row.menu.addMenuItem(run);
+
+        const edit = new PopupMenu.PopupMenuItem(status === "running" ? "Download läuft (nicht änderbar)" : "Download ändern");
+        edit.setSensitive(status !== "running");
+        if (status !== "running") {
+            edit.connect("activate", () => this._runQueueEditDialog(row._atcinnaData));
+        }
+        row.menu.addMenuItem(edit);
+
+        const cancel = new PopupMenu.PopupMenuItem("Download stoppen");
+        cancel.connect("activate", () => this._runQueueCancelItem(row._atcinnaData));
+        row.menu.addMenuItem(cancel);
+
+        this._addWebsiteAction(row.menu, item);
+        this._addInfoAction(row.menu, item);
+        this._addFilterActions(row.menu, item);
+        this._addMetadataCopyActions(row.menu, item);
+        this._addHistoryActions(row.menu, item);
+        this._addBlacklistActions(row.menu, item);
+
+        const play = new PopupMenu.PopupMenuItem("Audio (URL) abspielen");
+        play.connect("activate", () => this._playItem(row._atcinnaData));
+        row.menu.addMenuItem(play);
+
+        const copy = new PopupMenu.PopupMenuItem("Download (URL) kopieren");
+        copy.connect("activate", () => this._copyQueueUrl(row._atcinnaData));
+        row.menu.addMenuItem(copy);
+
+        const queueStoredActions = new PopupMenu.PopupSubMenuMenuItem("Gespeicherte Audios");
+        const openFile = new PopupMenu.PopupMenuItem("Gespeichertes Audio (Datei) abspielen");
+        openFile.connect("activate", () => this._openQueueFile(row._atcinnaData));
+        queueStoredActions.menu.addMenuItem(openFile);
+        const trashFile = new PopupMenu.PopupMenuItem(status === "running" ? "Download läuft (nicht löschbar)" : "Gespeichertes Audio (Datei) löschen");
+        trashFile.setSensitive(status !== "running");
+        if (status !== "running") {
+            trashFile.connect("activate", () => this._runQueueTrashFile(row._atcinnaData));
+        }
+        queueStoredActions.menu.addMenuItem(trashFile);
+        const openFolder = new PopupMenu.PopupMenuItem("Zielordner öffnen");
+        openFolder.connect("activate", () => this._openQueuePathFolder(row._atcinnaData));
+        queueStoredActions.menu.addMenuItem(openFolder);
+        row.menu.addMenuItem(queueStoredActions);
+
+        const queueDownloadActions = new PopupMenu.PopupSubMenuMenuItem("Downloads");
+        const remove = new PopupMenu.PopupMenuItem("Downloads aus Liste entfernen");
+        remove.connect("activate", () => this._runQueueRemove(row._atcinnaData));
+        queueDownloadActions.menu.addMenuItem(remove);
+        const prefer = new PopupMenu.PopupMenuItem("Downloads vorziehen");
+        prefer.connect("activate", () => this._runQueuePrefer(row._atcinnaData));
+        queueDownloadActions.menu.addMenuItem(prefer);
+        const putBack = new PopupMenu.PopupMenuItem("Downloads zurückstellen");
+        putBack.connect("activate", () => this._runQueuePutBack(row._atcinnaData));
+        queueDownloadActions.menu.addMenuItem(putBack);
+        row.menu.addMenuItem(queueDownloadActions);
     }
 
     _runQueueSelectAll() {
@@ -2927,7 +3191,7 @@ class ATCinnaApplet extends Applet.TextIconApplet {
         }
         this._queueSelectionItems = nextSelection;
         this._setStatus(`Warteschlange ausgewählt: ${this._queueSelectionItems.size}`);
-        this._runQueueList();
+        this._renderQueue(this._queueItemsCache);
     }
 
     _runQueueInvertSelection() {
@@ -2943,13 +3207,13 @@ class ATCinnaApplet extends Applet.TextIconApplet {
         }
         this._queueSelectionItems = nextSelection;
         this._setStatus(`Auswahl umgekehrt: ${this._queueSelectionItems.size}`);
-        this._runQueueList();
+        this._renderQueue(this._queueItemsCache);
     }
 
     _runQueueResetSelection() {
         this._queueSelectionItems = new Set();
         this._setStatus("Tabelle zurückgesetzt");
-        this._runQueueList();
+        this._renderQueue(this._queueItemsCache);
     }
 
     _runQueueRunSelected() {
@@ -3082,7 +3346,7 @@ class ATCinnaApplet extends Applet.TextIconApplet {
         } else {
             this._queueSelectionItems.add(key);
         }
-        this._runQueueList();
+        this._renderQueue(this._queueItemsCache);
     }
 
     _runQueueBatchAction(label, items, action) {
@@ -3254,20 +3518,45 @@ class ATCinnaApplet extends Applet.TextIconApplet {
         ];
 
         this._setStatus(`ändere Download: ${item.title || "Eintrag"}`);
+        const channel = "queue-dialog";
+        const generation = (this._channelGenerations.get(channel) || 0) + 1;
+        this._channelGenerations.set(channel, generation);
+        const previous = this._channelProcesses.get(channel);
+        if (previous) {
+            try {
+                previous.force_exit();
+            } catch (error) {
+                // The prior dialog may have completed while the new one was opening.
+            }
+            this._helperProcesses.delete(previous);
+        }
         try {
             const proc = Gio.Subprocess.newv(args, Gio.SubprocessFlags.STDIN_PIPE | Gio.SubprocessFlags.STDOUT_PIPE | Gio.SubprocessFlags.STDERR_PIPE);
+            this._helperProcesses.add(proc);
+            this._channelProcesses.set(channel, proc);
             proc.communicate_utf8_async(null, null, (source, result) => {
+                this._helperProcesses.delete(source);
+                if (this._channelProcesses.get(channel) === source) {
+                    this._channelProcesses.delete(channel);
+                }
                 let stdout = "";
                 let stderr = "";
                 let exitStatus = CMD_SUCCESS;
                 try {
                     const [, payloadOut, payloadErr] = source.communicate_utf8_finish(result);
-                    stdout = payloadOut || "";
-                    stderr = payloadErr || "";
+                    stdout = (payloadOut || "").slice(0, HELPER_OUTPUT_LIMIT);
+                    stderr = (payloadErr || "").slice(0, HELPER_OUTPUT_LIMIT);
                     exitStatus = source.get_exit_status();
                 } catch (error) {
+                    if (this._removed || this._channelGenerations.get(channel) !== generation) {
+                        return;
+                    }
                     this._setStatus(`Download bearbeiten fehlgeschlagen: ${error.message}`);
                     this._runQueueList();
+                    return;
+                }
+
+                if (this._removed || this._channelGenerations.get(channel) !== generation) {
                     return;
                 }
 
@@ -3308,7 +3597,9 @@ class ATCinnaApplet extends Applet.TextIconApplet {
                 this._runQueueList();
             });
         } catch (error) {
-            this._setStatus(`Download bearbeiten nicht gestartet: ${error.message}`);
+            if (!this._removed && this._channelGenerations.get(channel) === generation) {
+                this._setStatus(`Download bearbeiten nicht gestartet: ${error.message}`);
+            }
         }
     }
 
@@ -3632,100 +3923,132 @@ class ATCinnaApplet extends Applet.TextIconApplet {
     }
 
     _clearHistoryAndFavorites() {
-        if (this._historySection) {
-            this._historySection.removeAll();
-        }
-        if (this._favoritesSection) {
-            this._favoritesSection.removeAll();
-        }
+        this._hidePlayablePool(this._historyRows, this._historyHeadingItem, this._historyEmptyItem);
+        this._hidePlayablePool(this._bookmarkRows, this._bookmarkHeadingItem, this._bookmarkEmptyItem, this._bookmarkClearItem);
     }
 
     _renderHistory(items) {
         if (!this._historySection) {
             return;
         }
-        this._historySection.removeAll();
-
-        const heading = new PopupMenu.PopupMenuItem("Zuletzt gespielt");
-        heading.actor.reactive = false;
-        heading.actor.add_style_class_name("atcinna-section-title");
-        this._historySection.addMenuItem(heading);
-
-        const entries = Array.isArray(items) ? items : [];
-        if (!entries.length) {
-            const empty = new PopupMenu.PopupMenuItem("keine Historie");
-            empty.actor.reactive = false;
-            this._historySection.addMenuItem(empty);
-            return;
+        if (!this._historyHeadingItem) {
+            this._historyHeadingItem = this._createSectionHeading(this._historySection, "Zuletzt gespielt");
+            this._historyEmptyItem = this._createSectionStatus(this._historySection, "keine Historie");
         }
-
-        for (const item of entries.slice(0, 5)) {
-            this._historySection.addMenuItem(this._buildPlayableSubItem(item, false));
-        }
+        this._renderPlayablePool(this._historySection, this._historyRows, items, false);
+        this._historyHeadingItem.actor.show();
+        this._historyEmptyItem.actor[Array.isArray(items) && items.length ? "hide" : "show"]();
     }
 
     _renderBookmarks(items) {
         if (!this._favoritesSection) {
             return;
         }
-        this._favoritesSection.removeAll();
-
-        const heading = new PopupMenu.PopupMenuItem("Bookmarks");
-        heading.actor.reactive = false;
-        heading.actor.add_style_class_name("atcinna-section-title");
-        this._favoritesSection.addMenuItem(heading);
-
-        const entries = Array.isArray(items) ? items : [];
-        if (!entries.length) {
-            const empty = new PopupMenu.PopupMenuItem("keine Bookmarks");
-            empty.actor.reactive = false;
-            this._favoritesSection.addMenuItem(empty);
-            return;
+        if (!this._bookmarkHeadingItem) {
+            this._bookmarkHeadingItem = this._createSectionHeading(this._favoritesSection, "Bookmarks");
+            this._bookmarkEmptyItem = this._createSectionStatus(this._favoritesSection, "keine Bookmarks");
+            this._bookmarkClearItem = new PopupMenu.PopupMenuItem("Alle angelegten Bookmarks löschen");
+            this._bookmarkClearItem.connect("activate", () => this._runBookmarkClear());
+            this._favoritesSection.addMenuItem(this._bookmarkClearItem);
         }
+        const hasEntries = Array.isArray(items) && items.length > 0;
+        this._renderPlayablePool(this._favoritesSection, this._bookmarkRows, items, true);
+        this._bookmarkHeadingItem.actor.show();
+        this._bookmarkEmptyItem.actor[hasEntries ? "hide" : "show"]();
+        this._bookmarkClearItem.actor[hasEntries ? "show" : "hide"]();
+    }
 
-        const clearBookmarks = new PopupMenu.PopupMenuItem("Alle angelegten Bookmarks löschen");
-        clearBookmarks.connect("activate", () => this._runBookmarkClear());
-        this._favoritesSection.addMenuItem(clearBookmarks);
+    _createSectionHeading(section, label) {
+        const item = new PopupMenu.PopupMenuItem(label);
+        item.actor.reactive = false;
+        item.actor.add_style_class_name("atcinna-section-title");
+        section.addMenuItem(item);
+        return item;
+    }
 
-        for (const item of entries.slice(0, 5)) {
-            this._favoritesSection.addMenuItem(this._buildPlayableSubItem(item, true));
+    _createSectionStatus(section, label) {
+        const item = new PopupMenu.PopupMenuItem(label);
+        item.actor.reactive = false;
+        item.actor.hide();
+        section.addMenuItem(item);
+        return item;
+    }
+
+    _hidePlayablePool(rows, heading, empty, action = null) {
+        if (heading) {
+            heading.actor.hide();
+        }
+        if (empty) {
+            empty.actor.hide();
+        }
+        if (action) {
+            action.actor.hide();
+        }
+        for (const row of rows) {
+            row._atcinnaData = null;
+            row.actor.hide();
         }
     }
 
-    _buildPlayableSubItem(item, withRemoveAction) {
-        const title = item.title || "";
-        const sender = item.sender || "";
-        const genre = item.genre || "";
-        const topic = item.topic || "";
-        const subtitle = [sender, genre, topic].filter(Boolean).join(" · ");
-        const row = new PopupMenu.PopupSubMenuMenuItem(`${title}${subtitle ? ` — ${subtitle}` : ""}`);
+    _renderPlayablePool(section, rows, items, withRemoveAction) {
+        const entries = Array.isArray(items) ? items.slice(0, 5) : [];
+        while (rows.length < entries.length) {
+            const row = new PopupMenu.PopupSubMenuMenuItem("");
+            row._atcinnaData = null;
+            row._atcinnaFingerprint = "";
+            row._atcinnaWithRemoveAction = withRemoveAction;
+            row.actor.hide();
+            row.menu.connect("open-state-changed", (_menu, isOpen) => {
+                if (isOpen && !this._removed) {
+                    this._hydratePlayableRow(row);
+                }
+            });
+            section.addMenuItem(row);
+            rows.push(row);
+        }
+        for (let index = 0; index < entries.length; index += 1) {
+            const row = rows[index];
+            const item = entries[index] || {};
+            row._atcinnaData = item;
+            const subtitle = [item.sender || "", item.genre || "", item.topic || ""].filter(Boolean).join(" · ");
+            row.label.text = `${item.title || ""}${subtitle ? ` — ${subtitle}` : ""}`;
+            row.actor.show();
+            if (row.menu.isOpen) {
+                this._hydratePlayableRow(row);
+            }
+        }
+        for (let index = entries.length; index < rows.length; index += 1) {
+            rows[index]._atcinnaData = null;
+            rows[index].actor.hide();
+        }
+    }
 
+    _hydratePlayableRow(row) {
+        const item = row._atcinnaData;
+        if (!item) {
+            return;
+        }
+        const fingerprint = JSON.stringify(item);
+        if (row._atcinnaFingerprint === fingerprint) {
+            return;
+        }
+        row._atcinnaFingerprint = fingerprint;
+        row.menu.removeAll();
         const play = new PopupMenu.PopupMenuItem("Abspielen");
-        play.connect("activate", () => this._playItem(item));
+        play.connect("activate", () => this._playItem(row._atcinnaData));
         row.menu.addMenuItem(play);
-
         const save = new PopupMenu.PopupMenuItem("Speichern");
-        save.connect("activate", () => this._runDownloadEnqueue(item));
+        save.connect("activate", () => this._runDownloadEnqueue(row._atcinnaData));
         row.menu.addMenuItem(save);
-
         this._addWebsiteAction(row.menu, item);
         this._addFilterActions(row.menu, item);
         this._addInfoAction(row.menu, item);
         this._addMetadataCopyActions(row.menu, item);
         this._addHistoryActions(row.menu, item);
         this._addBlacklistActions(row.menu, item);
-
-        if (withRemoveAction) {
-            const remove = new PopupMenu.PopupMenuItem("Bookmarks löschen");
-            remove.connect("activate", () => this._runBookmarkRemove(item));
-            row.menu.addMenuItem(remove);
-        } else {
-            const removeBookmark = new PopupMenu.PopupMenuItem("Bookmarks löschen");
-            removeBookmark.connect("activate", () => this._runBookmarkRemove(item));
-            row.menu.addMenuItem(removeBookmark);
-        }
-
-        return row;
+        const remove = new PopupMenu.PopupMenuItem("Bookmarks löschen");
+        remove.connect("activate", () => this._runBookmarkRemove(row._atcinnaData));
+        row.menu.addMenuItem(remove);
     }
 
     _entryArgs(item) {
@@ -4101,12 +4424,13 @@ class ATCinnaApplet extends Applet.TextIconApplet {
             return;
         }
 
-        this._infoSection.removeAll();
-        const header = new PopupMenu.PopupMenuItem("Audioinformation");
-        header.actor.reactive = false;
-        header.actor.add_style_class_name("atcinna-section-title");
-        this._infoSection.addMenuItem(header);
-
+        if (!this._infoHeaderItem) {
+            this._infoHeaderItem = this._createSectionHeading(this._infoSection, "Audioinformation");
+            this._infoEmptyItem = this._createSectionStatus(this._infoSection, "Keine Audioinformation verfügbar");
+        }
+        for (const row of this._infoRows.values()) {
+            row.actor.hide();
+        }
         let hasField = false;
         for (const field of fields) {
             if (!field) {
@@ -4122,29 +4446,37 @@ class ATCinnaApplet extends Applet.TextIconApplet {
             }
             hasField = true;
             const itemLabel = `${label}: ${this._shortText(value)}`;
-            if (clickable === true && typeof action === "function") {
-                const itemRow = new PopupMenu.PopupMenuItem(itemLabel);
-                itemRow.connect("activate", () => {
-                    action(value);
-                });
+            const rowKey = `${clickable === true ? "action" : "copy"}:${label}`;
+            let itemRow = this._infoRows.get(rowKey);
+            if (!itemRow) {
+                if (clickable === true) {
+                    itemRow = new PopupMenu.PopupMenuItem("");
+                    itemRow.connect("activate", () => {
+                        const current = itemRow._atcinnaField;
+                        if (current && typeof current.action === "function") {
+                            current.action(current.value);
+                        }
+                    });
+                } else {
+                    itemRow = new PopupMenu.PopupSubMenuMenuItem("");
+                    const copyItem = new PopupMenu.PopupMenuItem("Kopieren");
+                    copyItem.connect("activate", () => {
+                        const current = itemRow._atcinnaField;
+                        if (current) {
+                            this._copyToClipboard(current.value, "Kopieren");
+                        }
+                    });
+                    itemRow.menu.addMenuItem(copyItem);
+                }
+                this._infoRows.set(rowKey, itemRow);
                 this._infoSection.addMenuItem(itemRow);
-                continue;
             }
-
-            const itemRow = new PopupMenu.PopupSubMenuMenuItem(itemLabel);
-            const copyItem = new PopupMenu.PopupMenuItem("Kopieren");
-            copyItem.connect("activate", () => {
-                this._copyToClipboard(value, "Kopieren");
-            });
-            itemRow.menu.addMenuItem(copyItem);
-            this._infoSection.addMenuItem(itemRow);
+            itemRow._atcinnaField = { value, action };
+            itemRow.label.text = itemLabel;
+            itemRow.actor.show();
         }
-
-        if (!hasField) {
-            const empty = new PopupMenu.PopupMenuItem("Keine Audioinformation verfügbar");
-            empty.actor.reactive = false;
-            this._infoSection.addMenuItem(empty);
-        }
+        this._infoHeaderItem.actor.show();
+        this._infoEmptyItem.actor[hasField ? "hide" : "show"]();
     }
 
     _addWebsiteAction(menu, item) {
@@ -4298,7 +4630,7 @@ class ATCinnaApplet extends Applet.TextIconApplet {
             } catch (error) {
                 this._setStatus(`history-list ungültige Antwort: ${error.message}`);
             }
-        });
+        }, { channel: "history", replace: true });
     }
 
     _runBookmarkAdd(item, callback = null) {
@@ -4350,7 +4682,7 @@ class ATCinnaApplet extends Applet.TextIconApplet {
             } catch (error) {
                 this._setStatus(`bookmark-list ungültige Antwort: ${error.message}`);
             }
-        });
+        }, { channel: "bookmarks", replace: true });
     }
 
     _runBookmarkRemove(item, callback = null) {
@@ -4489,9 +4821,13 @@ class ATCinnaApplet extends Applet.TextIconApplet {
     }
 
     _clearResults() {
-        this._resultsSection.removeAll();
         this._resultItemsCache = [];
         this._resultSelectionItems.clear();
+        this._setResultStaticVisibility(false);
+        this._hideUnusedResultRows(0);
+        this._ensureResultEmptyItem();
+        this._resultEmptyItem.actor.show();
+        this._updateResultSelectionActionState();
         this._clearHistoryAndFavorites();
     }
 
@@ -4524,10 +4860,16 @@ class ATCinnaApplet extends Applet.TextIconApplet {
         if (event && typeof event.get_button === "function" && event.get_button() !== 1) {
             return;
         }
-        this.menu.open(true);
+        if (!this._removed && this.menu) {
+            this.menu.open(true);
+        }
     }
 
     on_applet_removed_from_panel() {
+        if (this._removed) {
+            return;
+        }
+        this._removed = true;
         this._unregisterDbusInterface();
         if (this._refreshTimer > 0) {
             GLib.source_remove(this._refreshTimer);
@@ -4537,18 +4879,36 @@ class ATCinnaApplet extends Applet.TextIconApplet {
             GLib.source_remove(this._searchDebounceTimer);
             this._searchDebounceTimer = 0;
         }
+        for (const proc of this._helperProcesses) {
+            try {
+                proc.force_exit();
+            } catch (error) {
+                // The process may already have exited; teardown remains best-effort.
+            }
+        }
+        this._helperProcesses.clear();
+        this._channelProcesses.clear();
+        this._channelGenerations.clear();
         if (this.settings) {
             this.settings.finalize();
             this.settings = null;
         }
-    }
-
-    destroy() {
-        this.on_applet_removed_from_panel();
+        if (this.menuManager && this.menu) {
+            try {
+                this.menuManager.removeMenu(this.menu);
+            } catch (error) {
+                // Older Cinnamon versions may already have detached the menu.
+            }
+        }
         if (this.menu) {
             this.menu.destroy();
             this.menu = null;
         }
+        this.menuManager = null;
+    }
+
+    destroy() {
+        this.on_applet_removed_from_panel();
         super.destroy();
     }
 }
