@@ -1561,6 +1561,10 @@ if ! node "$SCRIPT_DIR/../tests/applet_runtime.test.js"; then
     echo "ERROR: applet runtime stability tests failed"
     STATUS=1
 fi
+if ! python3 -m unittest "$SCRIPT_DIR/../tests/test_queue_reset_lock.py"; then
+    echo "ERROR: queue reset locking test failed"
+    STATUS=1
+fi
 
 if ! python3 -m py_compile "$HELPER"; then
     echo "ERROR: py_compile failed for helper"

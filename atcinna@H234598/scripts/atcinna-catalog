@@ -1706,14 +1706,16 @@ def action_download_enqueue(args):
 
 
 def action_download_list(args):
-    entries = _load_queue()
     if getattr(args, "reset_placed_back", False):
-        for entry in entries:
-            if entry.get("placed_back"):
-                entry["placed_back"] = False
-        _store_queue(entries)
-        results = entries
+        with _store_lock(_queue_path()):
+            entries = _load_queue()
+            for entry in entries:
+                if entry.get("placed_back"):
+                    entry["placed_back"] = False
+            _store_queue(entries)
+            results = entries
     else:
+        entries = _load_queue()
         results = [entry for entry in entries if not entry.get("placed_back")]
     print(json.dumps({"status": "ok", "count": len(results), "results": results}))
 
